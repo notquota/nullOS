@@ -1,4 +1,5 @@
 #include "legacy.h"
+#include "keys.h"
 #include "../arch/x86_64/io.h"
 #include "../arch/x86_64/tables.h"
 
@@ -13,6 +14,9 @@ static volatile unsigned tail
 
 static unsigned shifts
     __attribute__((section(".data"))) = 0;
+
+static bool extended
+    __attribute__((section(".data"))) = false;
 
 static unsigned skip
     __attribute__((section(".data"))) = 0;
@@ -49,6 +53,16 @@ static const char shifted[128] = {
     [53]='?'
 };
 
+static void enqueue(char c)
+{
+    unsigned next = (head + 1) % sizeof(queue);
+
+    if (c && next != tail) {
+        queue[head] = c;
+        head = next;
+    }
+}
+
 static void decode(uint8_t code)
 {
     if (skip) {
@@ -57,7 +71,19 @@ static void decode(uint8_t code)
     }
 
     if (code == 0xe0) {
-        skip = 1;
+        extended = true;
+        return;
+    }
+
+    if (extended) {
+        extended = false;
+
+        if (code == 0x49)
+            enqueue(KEY_PAGE_UP);
+
+        if (code == 0x51)
+            enqueue(KEY_PAGE_DOWN);
+
         return;
     }
 
@@ -181,6 +207,7 @@ bool keyboard_init(void)
     uint8_t config;
 
     head = tail = shifts = skip = 0;
+    extended = false;
 
     idt_set_handler(
         0x21,

@@ -819,3 +819,75 @@ bool nullfs_write_file(
 
     return release(old);
 }
+bool nullfs_list_dir(
+    const char *path,
+    nullfs_list_fn emit,
+    void *context
+)
+{
+    struct nullfs_entry dir;
+    struct nullfs_entry entry;
+
+    uint8_t raw[ENTRY_SIZE];
+
+    if (!emit ||
+        !nullfs_lookup(path, &dir) ||
+        dir.type != NULLFS_DIRECTORY) {
+        return false;
+    }
+
+    for (uint32_t i = 0;
+         i < NULLFS_ROOT_ENTRIES;
+         ++i) {
+
+        if (!read_slot(dir.first_block, i, raw) ||
+            !valid_raw(raw)) {
+            return false;
+        }
+
+        if (raw[0]) {
+            decode(raw, &entry);
+            emit(&entry, context);
+        }
+    }
+
+    return true;
+}
+
+bool nullfs_stream_file(
+    const char *path,
+    nullfs_stream_fn emit,
+    void *context
+)
+{
+    struct nullfs_entry entry;
+    uint8_t data[NULLFS_BLOCK_SIZE];
+
+    if (!emit ||
+        !nullfs_lookup(path, &entry) ||
+        entry.type != NULLFS_FILE) {
+        return false;
+    }
+
+    uint32_t remaining = entry.size;
+    uint32_t block = entry.first_block;
+
+    while (remaining) {
+        if (!block ||
+            !nullfs_read_block(block, data)) {
+            return false;
+        }
+
+        uint32_t count =
+            remaining < PAYLOAD
+                ? remaining
+                : PAYLOAD;
+
+        emit(data + 4, count, context);
+
+        remaining -= count;
+        block = le32(data);
+    }
+
+    return block == 0;
+}

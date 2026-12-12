@@ -60,4 +60,27 @@ bool nullfs_write_file(
     uint32_t size
 );
 
+typedef void (*nullfs_list_fn)(
+    const struct nullfs_entry *,
+    void *
+);
+
+bool nullfs_list_dir(
+    const char *,
+    nullfs_list_fn,
+    void *
+);
+
+typedef void (*nullfs_stream_fn)(
+    const void *,
+    uint32_t,
+    void *
+);
+
+bool nullfs_stream_file(
+    const char *,
+    nullfs_stream_fn,
+    void *
+);
+
 #endif

@@ -1,4 +1,5 @@
 #include "commands.h"
+#include "help.h"
 #include "user_bridge.h"
 #include "../drivers/legacy.h"
 #include "../fs/nullfs.h"
@@ -464,6 +465,76 @@ static void edit(
  * FILESYSTEM COMMANDS
  * ================================================== */
 
+struct list_context {
+    struct vga_console *console;
+    const char *path;
+    unsigned count;
+};
+
+static void list_entry(
+    const struct nullfs_entry *entry,
+    void *context
+)
+{
+    struct list_context *list = context;
+
+    if (equal(list->path, "/root") &&
+        equal(entry->name, ".account")) {
+        return;
+    }
+
+    struct vga_console *console =
+        list->console;
+
+    vga_set_color(
+        console,
+        entry->type == NULLFS_DIRECTORY
+            ? VGA_LIGHT_CYAN
+            : VGA_LIGHT_GREY,
+        VGA_BLACK
+    );
+
+    vga_write(console, entry->name);
+
+    if (entry->type == NULLFS_DIRECTORY)
+        vga_putc(console, '/');
+
+    vga_putc(console, '\n');
+
+    ++list->count;
+}
+
+struct cat_context {
+    struct vga_console *console;
+    char last;
+};
+
+static void cat_chunk(
+    const void *data,
+    uint32_t count,
+    void *context
+)
+{
+    struct cat_context *cat = context;
+    const unsigned char *bytes = data;
+
+    for (uint32_t i = 0; i < count; ++i) {
+        unsigned char ch = bytes[i];
+
+        if (ch == '\r')
+            continue;
+
+        cat->last =
+            (ch == '\n' ||
+             ch == '\t' ||
+             (ch >= 32 && ch <= 126))
+                ? (char)ch
+                : '?';
+
+        vga_putc(cat->console, cat->last);
+    }
+}
+
 static bool file_commands(
     struct vga_console *c,
     char *cwd,
@@ -476,6 +547,55 @@ static bool file_commands(
     char q[SHELL_PATH_CAPACITY];
 
     struct nullfs_entry e;
+
+    if (equal(cmd, "cat")) {
+        if (!*arg) {
+            print_line(c, "Usage: cat PATH");
+            return true;
+        }
+
+        if (!resolve_path(cwd, arg, p) ||
+            private_file(p)) {
+            print_line(
+                c,
+                "cat: Invalid or protected path."
+            );
+            return true;
+        }
+
+        if (!nullfs_lookup(p, &e)) {
+            print_line(c, "cat: File not found.");
+            return true;
+        }
+
+        if (e.type != NULLFS_FILE) {
+            print_line(c, "cat: Path is a directory.");
+            return true;
+        }
+
+        struct cat_context context = {
+            c,
+            '\n'
+        };
+
+        bool ok = nullfs_stream_file(
+            p,
+            cat_chunk,
+            &context
+        );
+
+        if (context.last != '\n')
+            vga_putc(c, '\n');
+
+        if (!ok) {
+            print_line(
+                c,
+                "cat: File read failed."
+            );
+        }
+
+        return true;
+    }
 
     /* echo */
 
@@ -631,7 +751,6 @@ static bool file_commands(
         equal(cmd, "rmdir") ||
         equal(cmd, "stat") ||
         equal(cmd, "edit") ||
-        equal(cmd, "cat") ||
         equal(cmd, "head") ||
         equal(cmd, "tail") ||
         equal(cmd, "wc")
@@ -1135,26 +1254,8 @@ bool commands_execute(
 
     /* Help */
 
-    } else if (equal(line, "help") && !*argument) {
-
-        print_line(console, "Filesystem:");
-        print_line(console, "  ls cd pwd mkdir touch rm rmdir cp stat df fsck");
-
-        print_line(console, "Text:");
-        print_line(console, "  cat echo write head tail wc edit");
-
-        print_line(console, "System:");
-        print_line(console, "  uname hostname clock time settings");
-
-        print_line(console, "Accounts:");
-        print_line(console, "  whoami id account logout");
-
-        print_line(console, "Drivers and packages:");
-        print_line(console, "  drivers lsmod pkg");
-
-        print_line(console, "Processes: ps spawn run kill reap");
-        print_line(console, "Terminal:");
-        print_line(console, "  clear help");
+    } else if (equal(line, "help")) {
+        shell_help(console, argument);
 
     /* Hostname */
 
@@ -1330,60 +1431,67 @@ bool commands_execute(
         equal(line, "ls") ||
         equal(line, "cd")
     ) {
+        bool cd = equal(line, "cd");
 
         const char *target =
-            *argument ?
-                argument :
-                (equal(line, "cd") ? "/root" : cwd);
+            *argument
+                ? argument
+                : (cd ? "/root" : ".");
 
         if (!resolve_path(cwd, target, path) ||
-            !nullfs_lookup(path, &entry) ||
-            entry.type != NULLFS_DIRECTORY) {
-
+            !nullfs_lookup(path, &entry)) {
             print_line(
                 console,
-                "Directory unavailable."
+                cd
+                    ? "cd: Directory unavailable."
+                    : "ls: Path unavailable."
             );
 
             return true;
         }
 
-        if (equal(line, "cd")) {
+        if (cd) {
+            if (entry.type != NULLFS_DIRECTORY) {
+                print_line(
+                    console,
+                    "cd: Not a directory."
+                );
+                return true;
+            }
 
             copy_string(cwd, path);
-
             return true;
         }
 
-        for (uint32_t slot = 0;
-             slot < NULLFS_ROOT_ENTRIES;
-             ++slot) {
+        struct list_context context = {
+            console,
+            path,
+            0
+        };
 
-            if (!nullfs_entry_at_path(
+        if (entry.type == NULLFS_DIRECTORY) {
+            if (!nullfs_list_dir(
                 path,
-                slot,
-                &entry
-            ))
-                continue;
+                list_entry,
+                &context
+            )) {
+                print_line(
+                    console,
+                    "ls: Directory read failed."
+                );
 
-            if (equal(path, "/root") &&
-                equal(entry.name, ".account"))
-                continue;
+            } else if (!context.count) {
+                print_line(
+                    console,
+                    "(No visible entries)"
+                );
+            }
 
-            vga_set_color(
-                console,
-                entry.type == NULLFS_DIRECTORY ?
-                    VGA_LIGHT_CYAN :
-                    VGA_LIGHT_GREY,
-                VGA_BLACK
-            );
+        } else if (!private_file(path)) {
+            list_entry(&entry, &context);
 
-            vga_write(console, entry.name);
-
-            if (entry.type == NULLFS_DIRECTORY)
-                vga_putc(console, '/');
-
-            vga_putc(console, '\n');
+        } else {
+            print_line(console, "ls: Protected path.");
         }
 
         vga_set_color(

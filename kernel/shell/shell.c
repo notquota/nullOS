@@ -4,6 +4,7 @@
 
 #include "../mm/heap.h"
 #include "../drivers/legacy.h"
+#include "../drivers/keys.h"
 #include "../security/account.h"
 #include "../security/crypto.h"
 #include "../core/config.h"
@@ -35,23 +36,7 @@ static char read_key(void)
 
 static void erase_character(struct vga_console *console)
 {
-    if (console->column) {
-        --console->column;
-    } else if (console->row) {
-        --console->row;
-        console->column = 79;
-    } else {
-        return;
-    }
-
-    unsigned row = console->row;
-    unsigned column = console->column;
-
-    volatile uint16_t *vga =
-        (volatile uint16_t *)0xb8000;
-
-    vga[row * 80 + column] =
-        ((uint16_t)console->color << 8) | ' ';
+    vga_backspace(console);
 }
 
 static void copy_string(char *out, const char *in)
@@ -74,6 +59,18 @@ static bool read_line(
 
     for (;;) {
         char c = read_key();
+
+        if (c == KEY_PAGE_UP) {
+            vga_scroll(console, 24);
+            continue;
+        }
+
+        if (c == KEY_PAGE_DOWN) {
+            vga_scroll(console, -24);
+            continue;
+        }
+
+        vga_live(console);
 
         if (c == '\n') {
             vga_putc(console, '\n');
@@ -544,8 +541,6 @@ _Noreturn void shell_run(struct vga_console *console)
                 active = true;
 
             } else {
-                bool help = command_is(line, "help");
-
                 active = commands_execute(
                     console,
                     cwd,
@@ -555,17 +550,6 @@ _Noreturn void shell_run(struct vga_console *console)
                     read_line
                 );
 
-                if (help) {
-                    print_line(
-                        console,
-                        "passwd | account rename"
-                    );
-
-                    print_line(
-                        console,
-                        "free meminfo heapstat heaptest"
-                    );
-                }
             }
 
             crypto_wipe(line, sizeof(line));

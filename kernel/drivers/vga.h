@@ -29,7 +29,6 @@ struct vga_console {
 };
 
 void vga_init(struct vga_console *console);
-
 void vga_clear(struct vga_console *console);
 
 void vga_set_color(
@@ -46,6 +45,17 @@ void vga_putc(
 void vga_write(
     struct vga_console *console,
     const char *text
+);
+
+void vga_scroll(
+    struct vga_console *console,
+    int lines
+);
+
+void vga_live(struct vga_console *console);
+
+void vga_backspace(
+    struct vga_console *console
 );
 
 #endif
