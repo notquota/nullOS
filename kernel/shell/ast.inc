@@ -21,7 +21,7 @@ static void ast_heading(struct vga_console *c,const char *title)
 struct ast_topic { const char *cmd,*usage,*description; };
 static const struct ast_topic ast_topics[] = {
     {"pci","pci","List PCI hardware devices."},
-    {"wifi","wifi [status|selftest|firmware|mmio|dma]","Identify possible PCI wireless devices."},
+    {"wifi","wifi [status|selftest|firmware|mmio|dma|test|host]","Identify possible PCI wireless devices."},
 
     {"net","net [status|up|down|renew|test|stats|mmio]","ip addr | ip route | ifconfig | arp -a | ping IPv4"},
     {"help", "help [COMMAND]", "List commands or show one topic."},

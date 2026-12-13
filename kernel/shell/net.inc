@@ -501,6 +501,8 @@ static void qca_visit(
     );
 }
 
+#include "wifi.inc"
+extern unsigned bmi_check(void);
 static void net_cmd(
     struct vga_console *c,
     unsigned uid,
@@ -508,6 +510,25 @@ static void net_cmd(
     char *rest
 )
 {
+    if(equal(arg,"wifi") && (equal(rest,"test") ||
+       (rest[0]=='h' && rest[1]=='o' && rest[2]=='s' && rest[3]=='t' &&
+        (!rest[4] || rest[4]==' ')))) {
+        if(uid){print_line(c,"Root required.");return;}
+        if(rest[0]=='h'){wifi_host(c,split(rest));return;}
+        net_cmd(c,uid,"wifi","status");
+        net_cmd(c,uid,"wifi","firmware");
+        CeStats st;
+        const char *err=ce_test(&st);
+        if(err){print_line(c,err);return;}
+        metric(c,"CE bytes: ",st.bytes);
+        unsigned n=bmi_check();
+        if(n) metric(c,"BMI frames (CPU loopback): ",n);
+        else print_line(c,"BMI loopback failed.");
+        net_cmd(c,uid,"net","mmio");
+        net_poll();net_status(c);
+        return;
+    }
+
 
     if (equal(arg, "wifi") &&
         equal(rest, "dma")) {

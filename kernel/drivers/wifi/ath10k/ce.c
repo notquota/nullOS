@@ -345,3 +345,22 @@ const char *ce_test(CeStats *stats)
 
     return 0;
 }
+
+#include "bmi.h"
+struct BmiCheck { unsigned head,tail,frames; };
+static bool bmi_loop(const uint8_t *p,unsigned n,void *ctx){
+    struct BmiCheck *t=ctx;
+    if(n<8 || n>256 || (n&3) || !put(&t->tail,t->head,p,n)) return false;
+    Desc r=pool.ring[t->head];
+    if(r.len!=n || r.flags || r.addr!=(uintptr_t)pool.data[t->head]) return false;
+    for(unsigned i=0;i<n;i++) if(pool.data[t->head][i]!=p[i]) return false;
+    t->head=advance(t->head);t->frames++;
+    return true;
+}
+unsigned bmi_check(void){
+    AthBundle a;
+    struct BmiCheck t={0};
+    if(ath9377_load(&a) || !bmi_stream(a.otp,bmi_loop,&t) ||
+       !bmi_stream(a.image,bmi_loop,&t)) return 0;
+    return t.head==t.tail?t.frames:0;
+}
