@@ -1489,6 +1489,7 @@ usage:
 
 #include "access.inc"
 #include "ast.inc"
+#include "editor8.inc"
 
 bool commands_execute(
     struct vga_console *console,
@@ -1514,9 +1515,13 @@ bool commands_execute(
     char *argument = split(line);
     if (equal(line,"logout") && !*argument) return false;
     if (session->must_change) {print_line(console,"Change administrator password first.");return true;}
+    if(equal(line,"nano") || equal(line,"nulledit")){
+        editor8(console,cwd,session,cfg,argument);
+        return true;
+    }
     if(ip_cmd(console,line,argument)) return true;
     if (equal(line,"ast")) {
-        ast_run(console,session,cfg,argument);
+        ast_run(console,session,cfg,argument,cwd);
         return true;
     }
     if (!*argument && (equal(line,"cat") || equal(line,"stat") ||

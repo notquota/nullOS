@@ -641,3 +641,5 @@ _Noreturn void shell_run(struct vga_console *console)
         );
     }
 }
+/* Shares network polling and the session timeout. */
+char editor_read_key(void){return read_key();}

@@ -89,4 +89,6 @@ void nf_forget(uint32_t, unsigned);
 bool nf_attr(const char *, unsigned *, unsigned *, bool);
 bool nf_move(const char *, const char *);
 int nf_slot(uint32_t, unsigned, struct nullfs_entry *);
+bool nf_fill_empty(const char *path,uint32_t size,
+    bool (*source)(void *,uint32_t,uint8_t *,uint32_t),void *ctx);
 #endif

@@ -286,3 +286,19 @@ bool crypto_random_salt(uint8_t salt[16])
 
     return true;
 }
+/* General SHA-256, independent of the HMAC-specific finish() above. */
+void sha713(const uint8_t *p,unsigned size,uint8_t out[32])
+{
+    uint64_t bits=(uint64_t)size*8;
+    uint32_t state[8];
+    uint8_t tail[128]={0};
+    sha_init(state);
+    while(size>=64){sha_block(state,p);p+=64;size-=64;}
+    for(unsigned i=0;i<size;i++) tail[i]=p[i];
+    tail[size]=0x80;
+    unsigned n=size<56?64:128;
+    for(unsigned i=0;i<8;i++) tail[n-1-i]=(uint8_t)(bits>>(8*i));
+    sha_block(state,tail);
+    if(n==128) sha_block(state,tail+64);
+    for(unsigned i=0;i<32;i++) out[i]=(uint8_t)(state[i/4]>>(24-8*(i%4)));
+}

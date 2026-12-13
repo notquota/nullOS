@@ -747,6 +747,8 @@ static void dhcp_in(
  * PACKET RECEIVER
  * ====================================================== */
 
+static void input77(IP,IP,unsigned,const uint8_t *,unsigned);
+
 static void receive(unsigned n)
 {
     const uint8_t *f = s.in;
@@ -796,6 +798,12 @@ static void receive(unsigned n)
     IP source = g32(h + 12);
 
     IP destination = g32(h + 16);
+    /* Keep DHCP port 68 on the original path. */
+    if (h[9]==6 || (h[9]==17 && g16(p+2)!=68)) {
+        input77(source,destination,h[9],p,length);
+        return;
+    }
+
 
     /*
      * UDP / DHCP
@@ -1045,3 +1053,5 @@ const char *net_ping(
 
     return s.pong ? 0 : "Echo timeout.";
 }
+
+#include "inet77.inc"

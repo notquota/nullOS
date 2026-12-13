@@ -18,6 +18,7 @@ static volatile char queue[128]
 static volatile unsigned head DATA = 0;
 static volatile unsigned tail DATA = 0;
 
+static unsigned ctrls DATA = 0;
 static unsigned shifts DATA = 0;
 static unsigned skip DATA = 0;
 
@@ -169,6 +170,13 @@ static void decode(uint8_t code)
     bool released =
         (code & 0x80) != 0;
 
+    if(key==0x1d){
+        unsigned mask=was_extended?2u:1u;
+        if(released) ctrls&=~mask;
+        else ctrls|=mask;
+        return;
+    }
+
     /* Shift keys */
 
     if (!was_extended &&
@@ -210,8 +218,28 @@ static void decode(uint8_t code)
         return;
     }
 
-    if (was_extended)
+    if (was_extended) {
+        switch(key){
+        case 0x48: ps2_enqueue(KEY_UP);break;
+        case 0x50: ps2_enqueue(KEY_DOWN);break;
+        case 0x4b: ps2_enqueue(KEY_LEFT);break;
+        case 0x4d: ps2_enqueue(KEY_RIGHT);break;
+        case 0x47: ps2_enqueue(KEY_HOME);break;
+        case 0x4f: ps2_enqueue(KEY_END);break;
+        case 0x53: ps2_enqueue(KEY_DEL);break;
+        case 0x1c: ps2_enqueue('\n');break;
+        }
         return;
+    }
+    if(key==1){ps2_enqueue(27);return;}
+    if(key==15){ps2_enqueue('\t');return;}
+    if(ctrls){
+        char ch=normal[key];
+        if(ch=='c') ps2_enqueue(KEY_CANCEL);
+        else if(ch=='x'||ch=='o'||ch=='s'||ch=='w'||ch=='k'||ch=='u'||ch=='z')
+            ps2_enqueue((char)(ch-'a'+1));
+        return;
+    }
 
     char character = normal[key];
 
@@ -251,7 +279,7 @@ static void dispatch_input(void)
             } else {
                 extended = false;
                 skip = 0;
-                shifts = 0;
+                shifts = ctrls = 0;
             }
 
             continue;
@@ -401,7 +429,7 @@ bool keyboard_init(void)
 
     head = 0;
     tail = 0;
-    shifts = 0;
+    shifts = ctrls = 0;
     skip = 0;
     extended = false;
 

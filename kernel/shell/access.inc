@@ -367,7 +367,7 @@ static bool access_command(struct vga_console *c,char *cwd,const struct shell_se
         }
     } else if(equal(cmd,"help")) {
         print_line(c,"Identity: whoami id groups passwd logout su NAME sudo -l");
-        print_line(c,"Files: pwd cd ls cat mkdir touch write chmod rm rmdir");
+        print_line(c,"Files: pwd cd ls cat mkdir touch write nano chmod rm rmdir");
         print_line(c,"Terminal: echo clear help");
         print_line(c,"System: ast help | ast info | ast status | ast drivers");
     } else limited(c,cwd,s,cmd,arg,input);

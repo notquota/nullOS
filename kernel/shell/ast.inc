@@ -23,15 +23,25 @@ static const struct ast_topic ast_topics[] = {
     {"pci","pci","List PCI hardware devices."},
     {"wifi","wifi [status|selftest|firmware|mmio|dma|test|host]","Identify possible PCI wireless devices."},
 
-    {"net","net [status|up|down|renew|test|stats|mmio]","ip addr | ip route | ifconfig | arp -a | ping IPv4"},
+    {"net","net [status|up|down|renew|test|stats|mmio|internet]","ip addr | ip route | ifconfig | arp -a | ping HOST"},
+    {"internet","net internet","HTTP HEAD example.com | nslookup HOST | http HOST"},
     {"help", "help [COMMAND]", "List commands or show one topic."},
     {"version", "version", "Show this shell's AST release."},
     {"info", "info", "Show the host, architecture, user and home."},
     {"status", "status", "Show uptime, memory and NullFS space."},
     {"drivers", "drivers [list|status]", "List built-ins or check available devices."},
-    {"pkg", "pkg [list|status|info NAME]", "Inspect local package records."},
+    {"pkg", "pkg list|status|info NAME|search [NAME]|install NAME", "Read records or install signed data."},
     {"config", "config [hostname|clock] [VALUE]", "View settings. Only root can change them."},
-    {"update", "update", "Report updater availability. No downloads yet."}
+    {"install","install NAME","Install signed data; NPKG files go into /apps/NAME."},
+    {"verify","verify NAME","Verify a local NPKG against its signed catalog."},
+    {"remove","remove NAME","Remove an unmodified NPKG and its receipt."},
+    {"update","update","Sync signed package catalog."},
+    {"deps","deps NAME","List repository revision and direct requirements."},
+    {"installed","installed NAME","Read installed revision and requirements offline."},
+    {"upgrade","upgrade [NAME]","Upgrade named package or show system ISO staging details."},
+    {"get","get NAME","Verify and cache a signed data package."},
+    {"https","https","Test TLS via the host relay."},
+    {"sockets","net sockets | net parallel","Show active clients or test three at once."}
 };
 
 static void ast_reference(struct vga_console *c,const char *filter)
@@ -168,12 +178,27 @@ static void ast_config(struct vga_console *c,const struct shell_session *s,
 }
 
 #include "net.inc"
+#include "repo.inc"
 static void ast_run(struct vga_console *c,const struct shell_session *s,
-                    struct system_config *cfg,char *arg)
+                    struct system_config *cfg,char *arg,const char *cwd)
 {
     unsigned n=length(arg);
     while(n && space(arg[n-1])) arg[--n]=0;
     char *rest=split(arg);
+    copy_string(cwd85,cwd);
+    if(equal(arg,"deps") || equal(arg,"installed") || (equal(arg,"upgrade") && *rest)){
+        if(s->uid){print_line(c,"Root required.");return;}
+        if(!nname(rest)){print_line(c,"Expected a package name.");return;}
+        extra85(c,arg,rest,cwd);return;
+    }
+    if(equal(arg,"install") || equal(arg,"verify") || equal(arg,"remove")){
+        if(s->uid){print_line(c,"Root required.");return;}
+        if(!nname(rest)){print_line(c,"Expected a package name.");return;}
+        if(equal(arg,"install")) package713(c,rest,true,false,false);
+        else nlocal(c,rest,equal(arg,"remove"),cwd);
+        return;
+    }
+    if(repo713(c,s->uid,arg,rest)) return;
     if(!*arg || equal(arg,"help") || equal(arg,"--help")) {ast_reference(c,rest);return;}
     if(equal(arg,"pci") || equal(arg,"wifi") || equal(arg,"net")) {
         net_cmd(c,s->uid,arg,rest);
@@ -184,7 +209,7 @@ static void ast_run(struct vga_console *c,const struct shell_session *s,
     if(equal(arg,"pkg")) {ast_pkg(c,s,rest);return;}
     if(*rest) {ast_reference(c,arg);return;}
     if(equal(arg,"version") || equal(arg,"--version")) {
-        print_line(c,"AST 1.0  |  NullOS shell 6.14  |  x86_64");
+        print_line(c,"AST 1.3  |  NullOS 8.5  |  net 7.13  |  x86_64");
     } else if(equal(arg,"info")) {
         ast_heading(c,"NullOS x86_64");
         if(cfg) {vga_write(c,"Host: ");print_line(c,cfg->hostname);}
@@ -193,10 +218,7 @@ static void ast_run(struct vga_console *c,const struct shell_session *s,
         vga_write(c,"Home: ");print_line(c,s->home);
         vga_write(c,"Group: ");print_line(c,s->group);
     } else if(equal(arg,"status")) ast_status(c);
-    else if(equal(arg,"update")) {
-        print_line(c,"ast update: network updater not installed.");
-        print_line(c,"No update check performed. Nothing changed.");
-    } else if(equal(arg,"astro")) {
+    else if(equal(arg,"astro")) {
         ast_heading(c,"Astro Linux");
         print_line(c,"Same three letters. Different kernel.");
     } else print_line(c,"ast: unknown command. Try ast help.");

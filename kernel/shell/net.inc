@@ -213,12 +213,19 @@ static void net_status(struct vga_console *c)
 
 /* STANDARD NETWORK COMMANDS */
 
+#include "net77.inc"
+
 static bool ip_cmd(
     struct vga_console *c,
     char *cmd,
     char *arg
 )
 {
+    if (equal(cmd,"nslookup") || equal(cmd,"http")) {
+        inet_cmd77(c,equal(cmd,"http"),arg);
+        return true;
+    }
+
     bool ip = equal(cmd, "ip");
 
     bool arp = equal(cmd, "arp");
@@ -241,11 +248,9 @@ static bool ip_cmd(
 
         uint64_t ticks = 0;
 
-        if (!ip_parse(arg, &destination)) {
-
-            print_line(c, "Usage: ping IPv4");
-
-            return true;
+        if (!ip_parse(arg,&destination)) {
+            const char *why=inet_resolve(arg,&destination);
+            if(why){print_line(c,why);return true;}
         }
 
         const char *err = net_ping(
@@ -510,6 +515,11 @@ static void net_cmd(
     char *rest
 )
 {
+    if (equal(arg,"net") && equal(rest,"internet")) {
+        inet_cmd77(c,true,"example.com");
+        return;
+    }
+
     if(equal(arg,"wifi") && (equal(rest,"test") ||
        (rest[0]=='h' && rest[1]=='o' && rest[2]=='s' && rest[3]=='t' &&
         (!rest[4] || rest[4]==' ')))) {

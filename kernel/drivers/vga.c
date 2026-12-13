@@ -255,3 +255,14 @@ void vga_write(
     while (*text)
         vga_putc(console, *text++);
 }
+
+/* Alternate screen without appending file contents to shell history. */
+void vga_overlay(const struct vga_console *c,const uint16_t *pixels,unsigned y,unsigned x)
+{
+    if(!pixels){render(c);return;}
+    if(x>=WIDTH || y>=HEIGHT) return;
+    for(unsigned i=0;i<WIDTH*HEIGHT;i++) VIDEO[i]=pixels[i];
+    struct vga_console loc=*c;
+    loc.row=y;loc.column=x;
+    update_cursor(&loc);
+}

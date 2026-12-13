@@ -1057,3 +1057,85 @@ bool nullfs_stream_file(
 
     return block == 0;
 }
+
+/* Staged input, in reverse 4092-byte block order. */
+bool nf_fill_empty(const char *path,uint32_t size,
+    bool (*source)(void *,uint32_t,uint8_t *,uint32_t),void *ctx)
+{
+    uint32_t dir;
+    uint32_t found;
+    uint32_t empty;
+    uint32_t free_count;
+
+    char name[NULLFS_NAME_MAX + 1];
+
+    uint8_t raw[ENTRY_SIZE];
+
+    uint32_t needed =
+        size / PAYLOAD
+        + (size % PAYLOAD != 0);
+
+    if (!source
+        || !parent(path, &dir, name)
+        || !search(dir, name, &found, &empty, raw)
+        || found == NULLFS_ROOT_ENTRIES
+        || raw[0] != NULLFS_FILE || le32(raw+4) || le32(raw+8)
+        || !nullfs_free_count(&free_count)
+        || needed > free_count) {
+        return false;
+    }
+
+    uint32_t old = le32(raw + 8);
+    uint32_t head = 0;
+
+    uint8_t data[NULLFS_BLOCK_SIZE];
+
+
+
+    for (uint32_t end = size; end;) {
+        uint32_t offset =
+            ((end - 1) / PAYLOAD) * PAYLOAD;
+
+        uint32_t block;
+
+        if (!nullfs_alloc_block(&block)) {
+            release(head);
+
+            return false;
+        }
+
+        for (unsigned i = 0; i < sizeof(data); ++i) {
+            data[i] = 0;
+        }
+
+        store32(data, head);
+
+        if (!source(ctx,offset,data+4,end-offset)) {
+            if (!nullfs_free_block(block)) ready=false;
+            release(head);
+            return false;
+        }
+
+        if (!nullfs_write_block(block, data)) {
+            if (!nullfs_free_block(block)) {
+                ready = false;
+            }
+
+            release(head);
+
+            return false;
+        }
+
+        head = block;
+        end = offset;
+    }
+
+    store32(raw + 4, size);
+    store32(raw + 8, head);
+
+    if (!commit(dir, found, raw)) {
+        return false;
+    }
+
+    return release(old);
+}
