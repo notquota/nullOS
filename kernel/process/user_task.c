@@ -1,4 +1,4 @@
-#include "user_task.h"
+#include "native.h"
 
 #include "../arch/x86_64/user_mode.h"
 #include "../arch/x86_64/exceptions.h"
@@ -12,25 +12,48 @@ enum {
     SYS_WRITE = 1,
     SYS_GETTID = 2,
     SYS_YIELD = 3,
-    SYS_EXIT = 4
+    SYS_EXIT = 4,
+    SYS_INPUT = 5
 };
 
+enum { FD9=12, PIPE9=4096 };
+enum kind9 { NONE9,IN9,CON9,FILE9,PR9,PW9 };
+struct desc9 { unsigned refs,kind,flags; uint64_t pos; };
+struct group9 {
+    struct desc9 desc[FD9*2];
+    uint8_t pipe[PIPE9];
+    unsigned head,count;
+
+    struct io9 *out;
+    int (*key)(void);
+    void (*term)(char);
+};
 struct task {
     struct user_task_info info;
 
     struct user_frame frame;
 
     void *space;
+    bool input,compat813;
+    unsigned bytes,printed;
+    uint64_t parent,child;
+    struct group9 *group;
+    struct desc9 *fd[FD9];
 };
 
+static struct group9 groups[USER_TASK_MAX] DATA={0};
+static clone9_fn clone_cb DATA=0;
+static void close9(struct task *t,unsigned i){
+    if(t->fd[i]){t->fd[i]->refs--;t->fd[i]=0;}
+}
+static void release9(struct task *t);
 static struct task tasks[USER_TASK_MAX]
     DATA = {0};
 
 static struct user_backend ops
     DATA = {0};
 
-static struct elf_plan plan
-    DATA = {0};
+
 
 static struct task *active
     DATA = 0;
@@ -43,6 +66,13 @@ static unsigned ticks DATA = 0;
 static unsigned remaining DATA = 0;
 
 static bool ready DATA = false;
+void user_set_clone9(clone9_fn fn){if(!ready) clone_cb=fn;}
+
+static copyout813_fn copyout813 DATA=0;
+void user_set_copyout813(copyout813_fn fn)
+{
+    if(!ready) copyout813=fn;
+}
 
 extern void user_session_enter(
     const struct user_frame *
@@ -101,23 +131,17 @@ static struct task *find(uint64_t id)
     return 0;
 }
 
-bool user_task_spawn(
-    const char *name,
-    const void *image,
-    size_t size,
-    uint64_t *id
-)
+bool user_task_spawn(const char *name,const void *image,size_t size,uint64_t *id)
 {
-    if (!ready ||
-        active ||
-        !name ||
-        !*name ||
-        !id ||
-        next_id == UINT64_MAX ||
-        !elf_parse(image, size, &plan)) {
+    const struct args89 a={.count=1,.argv={name}};
+    return spawn89(image,size,&a,id);
+}
 
-        return false;
-    }
+bool spawn89(const void *image,size_t size,const struct args89 *args,uint64_t *id)
+{
+    if(!ready || active || !args || !args->count || !args->argv[0] || !*args->argv[0] ||
+       !image || !id || next_id==UINT64_MAX) return false;
+    const char *name=args->argv[0];
 
     struct task *t = 0;
 
@@ -136,48 +160,16 @@ bool user_task_spawn(
     if (!space)
         return false;
 
-    /*
-     * Map executable segments.
-     */
-    for (size_t i = 0; i < plan.count; i++) {
-        const struct elf_segment *s =
-            &plan.segments[i];
-
-        if (!ops.map_zero(
-                space,
-                s->page_base,
-                s->page_size,
-                s->permissions
-            ) ||
-            (s->file_size && !ops.load(
-                space,
-                s->address,
-                (const unsigned char *)image + s->offset,
-                s->file_size
-            ))) {
-
-            goto fail;
-        }
-    }
-
-    /*
-     * Allocate userspace stack.
-     */
-    if (!ops.map_zero(
-            space,
-            USER_STACK_BASE,
-            USER_STACK_SIZE,
-            USER_R | USER_W
-        )) {
-
-        goto fail;
-    }
+    struct info89 info;
+    uint64_t stack;
+    if(args->compat813 && !copyout813) goto fail;
+    if(!(args->compat813?linux813:native89)(image,size,&ops,space,&info) || !stack89(args,&ops,space,&stack)) goto fail;
 
     struct user_mode_frame entry;
 
     if (!user_mode_build_frame(
-            plan.entry,
-            USER_TOP,
+            info.entry,
+            stack,
             &entry
         )) {
 
@@ -193,6 +185,18 @@ bool user_task_spawn(
     t->frame.ss = entry.ss;
 
     t->space = space;
+    t->input = args->file!=0;
+    t->compat813=args->compat813;
+    t->bytes=args->size;
+    if(t->compat813){
+        struct group9 *g=&groups[t-tasks];
+        *g=(struct group9){.out=args->out,.key=args->getkey,.term=args->terminal};
+        t->group=g;
+        for(unsigned i=0;i<3;i++){
+            g->desc[i]=(struct desc9){.refs=1,.kind=i?CON9:IN9};
+            t->fd[i]=&g->desc[i];
+        }
+    }
 
     t->info.id = next_id++;
 
@@ -249,6 +253,7 @@ bool user_task_stop(uint64_t id)
         return false;
     }
 
+    release9(t);
     t->info.status = -1;
     t->info.state = USER_EXITED;
 
@@ -265,6 +270,7 @@ bool user_task_reap(uint64_t id)
         return false;
     }
 
+    release9(t);
     ops.destroy(t->space);
 
     *t = (struct task){0};
@@ -272,6 +278,20 @@ bool user_task_reap(uint64_t id)
     return true;
 }
 
+/* The launcher owns one task family. An unreaped child must not retain
+ * access to a grant or outlive a cancelled command. */
+static void release9(struct task *t)
+{
+    if(!t->compat813) return;
+    for(unsigned i=0;i<FD9;i++) close9(t,i);
+    struct task *ch=t->child?find(t->child):0;
+    if(ch && ch->parent==t->info.id && active!=ch){
+        for(unsigned i=0;i<FD9;i++) close9(ch,i);
+        ops.destroy(ch->space);
+        *ch=(struct task){0};
+    }
+    t->child=0;
+}
 static struct task *pick(void)
 {
     for (size_t i = 1; i <= USER_TASK_MAX; i++) {
@@ -336,6 +356,7 @@ static bool switch_task(
 
         active->info.state = USER_READY;
     } else {
+        release9(active);
         active->info.state = USER_EXITED;
     }
 
@@ -432,10 +453,10 @@ bool user_trap(
          */
         if (--remaining == 0) {
             active->frame = *frame;
-
             active->info.state = USER_READY;
-
+            struct task *root=active->parent?find(active->parent):active;
             activate(0);
+            if(root && root->child) release9(root);
 
             return false;
         }
@@ -454,6 +475,7 @@ bool user_trap(
         kernel_panic("Unexpected user syscall");
     }
 
+    if(active->compat813){frame->rax=(uint64_t)-38;return true;}
     switch (frame->rax) {
         case SYS_WRITE:
 
@@ -462,6 +484,10 @@ bool user_trap(
                 frame->rsi
             );
 
+            break;
+
+        case SYS_INPUT:
+            frame->rax=active->input?INPUT89:0;
             break;
 
         case SYS_GETTID:
@@ -496,9 +522,7 @@ bool user_trap(
     return true;
 }
 
-/*
- * Called by the future Ring 3 exception adapter.
- */
+#include "compat813.inc"
 bool user_task_fault(
     struct user_frame *frame,
     unsigned vector
@@ -512,6 +536,12 @@ bool user_task_fault(
 
         kernel_panic("Unexpected user exception frame");
     }
+
+    /* SYSCALL with SCE disabled faults at the opcode; never swallow other #UDs. */
+    uint8_t op[2];
+    if(vector==6 && active->compat813 &&
+       ops.read(active->space,frame->rip,op,2) && op[0]==15 && op[1]==5)
+        return lx_resume(frame);
 
     active->info.status =
         -128 - (int64_t)vector;

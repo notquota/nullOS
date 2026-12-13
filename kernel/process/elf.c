@@ -23,10 +23,10 @@ static bool range(
            count <= size - offset;
 }
 
-bool elf_parse(
+static bool parse89(
     const void *image,
     size_t size,
-    struct elf_plan *out
+    struct elf_plan *out,uint64_t bias,bool library
 )
 {
     const unsigned char *p = image;
@@ -47,7 +47,7 @@ bool elf_parse(
         p[4] != 2 ||
         p[5] != 1 ||
         p[6] != 1 ||
-        le(p + 16, 2) != 2 ||
+        le(p + 16, 2) != (bias?3u:2u) ||
         le(p + 18, 2) != 62 ||
         le(p + 20, 4) != 1 ||
         le(p + 52, 2) != 64 ||
@@ -68,9 +68,13 @@ bool elf_parse(
     }
 
     out->count = 0;
+    if(bias){
+        if(entry>=ELF_IMAGE_MAX || (library && entry)) return false;
+        entry+=bias;
+    }
     out->entry = entry;
 
-    bool entry_ok = false;
+    bool entry_ok = library;
 
     uint64_t total = 0;
 
@@ -80,11 +84,9 @@ bool elf_parse(
 
         uint64_t type = le(h, 4);
 
-        /*
-         * Dynamic libraries, interpreters and
-         * TLS are not supported yet.
-         */
-        if (type == 2 || type == 3 || type == 7)
+        /* Only native PIE may carry a dynamic table. */
+        if ((!bias && type==2) || type==3 || type==7 ||
+            (type==0x6474e551u && (le(h+4,4)&1)))
             return false;
 
         if (type != 1)
@@ -109,6 +111,11 @@ bool elf_parse(
          * Validate sizes, permissions,
          * alignment and address boundaries.
          */
+        if(bias){
+            if(va>=ELF_IMAGE_MAX || memsz>ELF_IMAGE_MAX-va ||
+               (align>1 && (bias&(align-1))) || ((va^off)&4095)) return false;
+            va+=bias;
+        }
         if (flags & ~UINT64_C(7) ||
             !(flags & 4) ||
             ((flags & 3) == 3) ||
@@ -184,4 +191,14 @@ bool elf_parse(
     }
 
     return out->count && entry_ok;
+}
+
+bool elf_parse(const void *data,size_t n,struct elf_plan *out)
+{
+    return parse89(data,n,out,0,false);
+}
+bool elf_parse_pie(const void *data,size_t n,struct elf_plan *out,uint64_t bias,bool library)
+{
+    if(bias<USER_BASE || bias>USER_IMAGE_END-ELF_IMAGE_MAX) return false;
+    return parse89(data,n,out,bias,library);
 }

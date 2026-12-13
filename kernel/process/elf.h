@@ -54,4 +54,5 @@ bool elf_parse(
     struct elf_plan *out
 );
 
+bool elf_parse_pie(const void *,size_t,struct elf_plan *,uint64_t,bool);
 #endif

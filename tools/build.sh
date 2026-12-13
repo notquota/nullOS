@@ -63,7 +63,9 @@ ld -m elf_x86_64 \
 )
 
 
-objects=("$work/hello_blob.o")
+echo "[ BUILD ] Native PIE + libnull.so"
+bash userspace/native/native.sh "$work"
+objects=("$work/hello_blob.o" "$work/nread.blob.o" "$work/libnull.so.blob.o")
 
 
 # Compile all kernel C and assembly sources.
@@ -143,6 +145,7 @@ mv \
     "$work/kernel.elf" \
     "$work/kernel.bin" \
     "$work/hello.elf" \
+    "$work/nread" "$work/libnull.so" \
     "$out/"
 
 mv -n \

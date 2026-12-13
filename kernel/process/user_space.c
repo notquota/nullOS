@@ -346,12 +346,12 @@ static bool transfer(
     uint64_t address,
     void *buffer,
     size_t size,
-    bool to_user
+    bool to_user, bool live
 )
 {
     if (!s ||
         !s->used ||
-        (to_user && s == current) ||
+        (to_user && (live != (s == current))) ||
         (!buffer && size) ||
         !bounds(address, size)) {
 
@@ -371,6 +371,7 @@ static bool transfer(
             return false;
         }
 
+        if (live && !(*entry & PAGE_WRITE)) return false;
         size_t offset =
             (size_t)(address & 4095);
 
@@ -414,7 +415,7 @@ static bool load(
         address,
         (void *)buffer,
         size,
-        true
+        true, false
     );
 }
 
@@ -430,8 +431,43 @@ static bool read_user(
         address,
         buffer,
         size,
-        false
+        false, false
     );
+}
+
+/* Only the private PML4 slot is copied. No aliasing of writable pages. */
+static bool duplicate9(uint64_t from,uint64_t to,unsigned level)
+{
+    uint64_t *a=table(from),*b=table(to);
+    for(unsigned i=0;i<512;i++){
+        if(!(a[i]&PAGE_PRESENT)) continue;
+        uint64_t pa;
+        if(!(a[i]&PAGE_USER) || (a[i]&PAGE_HUGE) || !allocate_page(&pa)) return false;
+        b[i]=pa | (a[i] & (PAGE_PRESENT|PAGE_USER|PAGE_WRITE|PAGE_NX));
+        if(level==1) copy(table(pa),table(a[i]),PAGE_SIZE);
+        else if(!duplicate9(a[i],pa,level-1)) return false;
+    }
+    return true;
+}
+static void save_cpu_state(struct space *s);
+static void *clone9(void *src)
+{
+    if(!current || current!=src) return 0;
+    struct space *s=create_space();
+    if(!s) return 0;
+    uint64_t root=table(current->root)[USER_PML4_SLOT],pa;
+    if(!(root&PAGE_USER) || !(root&PAGE_PRESENT) || !allocate_page(&pa)){
+        destroy_space(s);return 0;
+    }
+    table(s->root)[USER_PML4_SLOT]=pa|PAGE_USER|PAGE_PRESENT|PAGE_WRITE;
+    if(!duplicate9(root,pa,3)){destroy_space(s);return 0;}
+    save_cpu_state(s);
+    return s;
+}
+
+static bool live_write(void *s,uint64_t va,const void *data,size_t n)
+{
+    return transfer(s,va,(void *)data,n,true,true);
 }
 
 static void save_cpu_state(struct space *s)
@@ -695,6 +731,11 @@ bool user_space_init(
         : "memory"
     );
 
+    /* Do not enable opcode emulation if the CPU is using native SYSCALL. */
+    if (!(efer & 1)){
+        user_set_copyout813(live_write);
+        user_set_clone9(clone9);
+    }
     *out = (struct user_backend){
         .create = create_space,
         .destroy = destroy_space,

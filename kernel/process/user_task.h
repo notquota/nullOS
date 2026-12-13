@@ -90,6 +90,12 @@ struct user_backend {
     void (*timer_tick_eoi)(void);
 };
 
+typedef void *(*clone9_fn)(void *);
+void user_set_clone9(clone9_fn);
+
+typedef bool (*copyout813_fn)(void *,uint64_t,const void *,size_t);
+void user_set_copyout813(copyout813_fn fn);
+
 bool user_tasks_init(
     const struct user_backend *
 );

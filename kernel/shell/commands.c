@@ -1490,6 +1490,8 @@ usage:
 #include "access.inc"
 #include "ast.inc"
 #include "editor8.inc"
+#include "native89.inc"
+#include "host9.inc"
 
 bool commands_execute(
     struct vga_console *console,
@@ -1515,6 +1517,17 @@ bool commands_execute(
     char *argument = split(line);
     if (equal(line,"logout") && !*argument) return false;
     if (session->must_change) {print_line(console,"Change administrator password first.");return true;}
+    if(equal(line,"exec") || equal(line,"elfinfo") || equal(line,"lx") || equal(line,"lxinfo")){
+        command89(console,cwd,session->uid,equal(line,"elfinfo") || equal(line,"lxinfo"),
+                  equal(line,"lx") || equal(line,"lxinfo"),argument);
+        return true;
+    }
+    if(equal(line,"git") || equal(line,"gnano")){
+        if(session->uid) print_line(console,"Root required.");
+        else if(equal(line,"git")) git_cmd9(console,cwd,argument);
+        else gnano9(console,cwd,session,cfg,argument,input);
+        return true;
+    }
     if(equal(line,"nano") || equal(line,"nulledit")){
         editor8(console,cwd,session,cfg,argument);
         return true;

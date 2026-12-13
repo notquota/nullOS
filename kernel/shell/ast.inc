@@ -209,7 +209,7 @@ static void ast_run(struct vga_console *c,const struct shell_session *s,
     if(equal(arg,"pkg")) {ast_pkg(c,s,rest);return;}
     if(*rest) {ast_reference(c,arg);return;}
     if(equal(arg,"version") || equal(arg,"--version")) {
-        print_line(c,"AST 1.3  |  NullOS 8.5  |  net 7.13  |  x86_64");
+        print_line(c,"AST 1.6  |  NullOS 9.8  |  net 7.13  |  x86_64");
     } else if(equal(arg,"info")) {
         ast_heading(c,"NullOS x86_64");
         if(cfg) {vga_write(c,"Host: ");print_line(c,cfg->hostname);}
