@@ -1,4 +1,5 @@
 #include "directory.h"
+#include "remove.h"
 #include "nullfs.h"
 #include "../drivers/ata.h"
 
@@ -588,6 +589,122 @@ bool nullfs_entry_at(
     return nullfs_entry_at_path("/", slot, entry);
 }
 
+
+/* One optional record per customized (directory block, slot). */
+struct nf_record { uint32_t dir, slot, mode, uid; };
+static struct {
+    uint32_t magic, version;
+    struct nf_record rows[240];
+} meta __attribute__((section(".data"))) = {0};
+
+static bool nf_read_attrs(void)
+{
+    struct nullfs_entry e;
+    uint32_t n;
+    meta.magic=0x3141464eu;
+    meta.version=1;
+    for (unsigned i=0;i<240;i++) meta.rows[i]=(struct nf_record){0};
+    bool exists=false;
+    for (unsigned k=0;k<NULLFS_ROOT_ENTRIES;k++) {
+        int rc=nf_slot(root,k,&e);
+        if (rc<0) return false;
+        if (rc && equal(e.name,".nullfs-attrs")) { exists=true; break; }
+    }
+    if (!exists) return true;
+    if (e.type!=NULLFS_FILE || e.size!=sizeof meta ||
+        !nullfs_read_file(NF_META,&meta,sizeof meta,&n) ||
+        n!=sizeof meta || meta.magic!=0x3141464eu || meta.version!=1)
+        return false;
+    for (unsigned i=0;i<240;i++)
+        if (meta.rows[i].mode>0777 || meta.rows[i].slot>=NULLFS_ROOT_ENTRIES)
+            return false;
+    return true;
+}
+
+static bool attrs_ok __attribute__((section(".data")))=false;
+
+void nf_load(void)
+{
+    attrs_ok=nf_read_attrs();
+    if (!attrs_ok)
+        for (unsigned i=0;i<240;i++) meta.rows[i]=(struct nf_record){0};
+}
+
+static bool nf_save(void)
+{
+    struct nullfs_entry e;
+    bool fresh=!nullfs_lookup(NF_META,&e);
+    if (fresh && !nullfs_create_entry(NF_META,NULLFS_FILE,0)) return false;
+    if (nullfs_write_file(NF_META,&meta,sizeof meta)) return true;
+    if (fresh) (void)nullfs_unlink(NF_META);
+    return false;
+}
+
+static int nf_index(uint32_t dir, unsigned slot)
+{
+    for (unsigned i=0;i<240;i++)
+        if (meta.rows[i].dir==dir && meta.rows[i].slot==slot)
+            return (int)i;
+    return -1;
+}
+
+static bool nf_change(int i, struct nf_record r)
+{
+    if (!attrs_ok || i<0) return false;
+    struct nf_record old=meta.rows[i];
+    meta.rows[i]=r;
+    if (nf_save()) return true;
+    meta.rows[i]=old;
+    return false;
+}
+
+void nf_forget(uint32_t dir, unsigned slot)
+{
+    int i=nf_index(dir,slot);
+    if (i>=0) (void)nf_change(i,(struct nf_record){0});
+}
+
+bool nf_attr(const char *path, unsigned *mode, unsigned *uid, bool set)
+{
+    uint32_t dir,slot,empty;
+    char name[NULLFS_NAME_MAX+1];
+    uint8_t raw[ENTRY_SIZE];
+    if (!attrs_ok) return false;
+    if (equal(path,"/")) {
+        if (set) return false;
+        *mode=0755; *uid=0; return true;
+    }
+    if (equal(path,NF_META) || !parent(path,&dir,name) ||
+        !search(dir,name,&slot,&empty,raw) || slot==NULLFS_ROOT_ENTRIES)
+        return false;
+    int i=nf_index(dir,slot);
+    unsigned base=raw[0]==NULLFS_DIRECTORY?0755:0644;
+    if (equal(path,"/root")) base=0700;
+    if (equal(path,"/root/.account")) base=0600;
+    if (!set) {
+        *mode=i<0?base:meta.rows[i].mode;
+        *uid=i<0?0:meta.rows[i].uid;
+        return true;
+    }
+    if (*mode>0777) return false;
+    if (*mode==base && !*uid)
+        return i<0 || nf_change(i,(struct nf_record){0});
+    if (i<0)
+        for (unsigned j=0;j<240;j++)
+            if (!meta.rows[j].dir) {i=(int)j;break;}
+    return nf_change(i,(struct nf_record){dir,slot,*mode,*uid});
+}
+
+int nf_slot(uint32_t dir,unsigned slot,struct nullfs_entry *e)
+{
+    uint8_t raw[ENTRY_SIZE];
+    if (!available() || slot>=NULLFS_ROOT_ENTRIES ||
+        !read_slot(dir,slot,raw) || !valid_raw(raw)) return -1;
+    if (!raw[0]) return 0;
+    decode(raw,e);
+    return 1;
+}
+
 bool nullfs_create_entry(
     const char *path,
     enum nullfs_entry_type type,
@@ -612,6 +729,10 @@ bool nullfs_create_entry(
         || empty == NULLFS_ROOT_ENTRIES) {
         return false;
     }
+
+    int stale=nf_index(dir,empty);
+    if (stale>=0 && !equal(path,NF_META) &&
+        !nf_change(stale,(struct nf_record){0})) return false;
 
     if (type == NULLFS_DIRECTORY) {
         uint8_t data[NULLFS_BLOCK_SIZE];
@@ -733,6 +854,51 @@ static bool release(uint32_t block)
     }
 
     return true;
+}
+
+
+bool nf_move(const char *src,const char *dst)
+{
+    uint32_t a,b,i,j,free_slot;
+    uint8_t raw[ENTRY_SIZE],other[ENTRY_SIZE];
+    char x[NULLFS_NAME_MAX+1],y[NULLFS_NAME_MAX+1];
+    if (!parent(src,&a,x) || !parent(dst,&b,y) ||
+        !search(a,x,&i,&free_slot,raw) || i==NULLFS_ROOT_ENTRIES ||
+        !search(b,y,&j,&free_slot,other) || j!=NULLFS_ROOT_ENTRIES)
+        return false;
+    if (a==b) {
+        raw[1]=0;
+        for (unsigned k=16;k<ENTRY_SIZE;k++) raw[k]=0;
+        while (y[raw[1]]) {
+            raw[16+raw[1]]=(uint8_t)y[raw[1]];
+            ++raw[1];
+        }
+        return commit(a,i,raw);
+    }
+    if (raw[0]!=NULLFS_FILE) return false;
+    static uint8_t tmp[65536] __attribute__((section(".data")))={0};
+    uint32_t n;
+    unsigned mode,uid;
+    if (!nf_attr(src,&mode,&uid,false) ||
+        !nullfs_read_file(src,tmp,sizeof tmp,&n) ||
+        !nullfs_create_entry(dst,NULLFS_FILE,le32(raw+12))) return false;
+    if (!nullfs_write_file(dst,tmp,n) || !nf_attr(dst,&mode,&uid,true)) {
+        (void)nullfs_unlink(dst);
+        return false;
+    }
+    /* Re-read each byte of the new file before removing the old name. */
+    struct nullfs_entry check;
+    uint8_t data[NULLFS_BLOCK_SIZE];
+    if (!nullfs_lookup(dst,&check) || check.size!=n) return false;
+    uint32_t block=check.first_block;
+    for (uint32_t pos=0;pos<n;) {
+        if (!block || !nullfs_read_block(block,data)) return false;
+        for (unsigned k=4;k<sizeof data && pos<n;k++)
+            if (data[k]!=tmp[pos++]) return false;
+        block=le32(data);
+    }
+    if (block) return false;
+    return nullfs_unlink(src);
 }
 
 bool nullfs_write_file(

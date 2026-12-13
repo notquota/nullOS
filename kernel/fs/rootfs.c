@@ -4,6 +4,7 @@
 
 bool rootfs_init(void)
 {
+    nf_load();
     static const char *const directories[] = {
         "/bin",
         "/dev",
@@ -18,6 +19,18 @@ bool rootfs_init(void)
         "/var/lib",
         "/var/lib/packages",
         "/var/log",
+        "/boot",
+        "/lib",
+        "/mnt",
+        "/opt",
+        "/proc",
+        "/run",
+        "/sbin",
+        "/sys",
+        "/usr/lib",
+        "/usr/share",
+        "/var/cache",
+        "/var/tmp",
         "/apps"
     };
 

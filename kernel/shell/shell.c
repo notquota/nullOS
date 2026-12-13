@@ -1,6 +1,8 @@
 #include "shell.h"
 #include "commands.h"
+#include "../security/identity.h"
 #include "memory.h"
+#include "../drivers/keys.h"
 
 #include "../mm/heap.h"
 #include "../drivers/legacy.h"
@@ -18,25 +20,37 @@ static void print_line(
     vga_putc(console, '\n');
 }
 
+static bool timing __attribute__((section(".data")))=false;
+static bool expired __attribute__((section(".data")))=false;
+static uint64_t activity __attribute__((section(".data")))=0;
+
+static bool idle_at(uint64_t now)
+{
+    return timing && (expired || now-activity>=LOGIN_IDLE_TICKS);
+}
+
+#include "../drivers/ipv4.h"
 static char read_key(void)
 {
     char c;
 
     for (;;) {
+        net_poll();
         __asm__ volatile ("cli" ::: "memory");
 
+        if (idle_at(timer_ticks())) {
+            expired=true;
+            __asm__ volatile ("sti" ::: "memory");
+            return 0;
+        }
         if (keyboard_pop(&c)) {
+            activity=timer_ticks();
             __asm__ volatile ("sti" ::: "memory");
             return c;
         }
 
         __asm__ volatile ("sti; hlt" ::: "memory");
     }
-}
-
-static void erase_character(struct vga_console *console)
-{
-    vga_backspace(console);
 }
 
 static void copy_string(char *out, const char *in)
@@ -59,6 +73,12 @@ static bool read_line(
 
     for (;;) {
         char c = read_key();
+        if (expired) {
+            crypto_wipe(buffer,capacity);
+            return false;
+        }
+
+        /* Keyboard page scrolling. */
 
         if (c == KEY_PAGE_UP) {
             vga_scroll(console, 24);
@@ -70,10 +90,25 @@ static bool read_line(
             continue;
         }
 
+        /* Mouse and trackpad scrolling. */
+
+        if (c == KEY_SCROLL_UP) {
+            vga_scroll(console, 3);
+            continue;
+        }
+
+        if (c == KEY_SCROLL_DOWN) {
+            vga_scroll(console, -3);
+            continue;
+        }
+
+        /* Return to live terminal on typing. */
+
         vga_live(console);
 
         if (c == '\n') {
             vga_putc(console, '\n');
+
             return !overflow;
         }
 
@@ -82,10 +117,13 @@ static bool read_line(
                 buffer[--length] = 0;
 
                 if (!hidden)
-                    erase_character(console);
+                    vga_backspace(console);
             }
 
-        } else if (c >= 32 && c <= 126) {
+            continue;
+        }
+
+        if (c >= 32 && c <= 126) {
             if (length + 1 >= capacity) {
                 overflow = true;
             } else {
@@ -126,9 +164,10 @@ static void status_ok(
 
 static void unlocked_session(
     struct vga_console *console,
-    char name[ACCOUNT_NAME_MAX + 1]
+    struct shell_session *session
 )
 {
+    char *name=session->name;
     char password[ACCOUNT_PASSWORD_MAX + 1];
     char confirm[ACCOUNT_PASSWORD_MAX + 1];
 
@@ -171,7 +210,7 @@ static void unlocked_session(
 
             print_line(
                 console,
-                "Blank password: isolated VM testing only."
+                "A nonblank password is required."
             );
 
             vga_write(console, "Root Password: ");
@@ -193,7 +232,7 @@ static void unlocked_session(
             );
 
             bool match =
-                first &&
+                first && *password &&
                 second &&
                 crypto_equal(
                     (uint8_t *)password,
@@ -213,13 +252,17 @@ static void unlocked_session(
             if (!match) {
                 print_line(
                     console,
-                    "Passwords differ or exceed 64 characters."
+                    "Passwords are empty, too long, or different."
                 );
 
                 continue;
             }
 
             if (result == ACCOUNT_OK) {
+                session->uid=session->gid=0;
+                session->authenticated=true;
+                session->group="root";
+                session->home="/root";
                 status_ok(console, "Root account configured.");
                 status_ok(console, "Session initialized.");
                 return;
@@ -235,40 +278,23 @@ static void unlocked_session(
             }
 
         } else {
-            if (!account_root_name(name)) {
-                print_line(
-                    console,
-                    "Account read failed. Access refused."
-                );
-
-                for (;;)
-                    __asm__ volatile ("hlt");
+            vga_write(console,"Username: ");
+            if (!read_line(console,name,ACCOUNT_NAME_MAX+1,false)) {
+                print_line(console,"Authentication failed.");continue;
             }
-
-            vga_write(console, "Username: ");
-            print_line(console, name);
-
-            vga_write(console, "Password: ");
-
-            bool valid = read_line(
-                console,
-                password,
-                sizeof(password),
-                true
-            );
-
-            bool ok =
-                valid &&
-                account_authenticate_root(name, password);
-
-            crypto_wipe(password, sizeof(password));
-
-            if (ok) {
-                status_ok(console, "Session initialized.");
+            vga_write(console,"Password: ");
+            bool valid=read_line(console,password,sizeof password,true);
+            struct shell_session candidate={0};
+            bool ok=valid && login_check(&candidate,name,password);
+            crypto_wipe(password,sizeof password);
+            if(ok) {
+                *session=candidate;
+                session->home=session->home_text;
+                session->group=session->group_text;
                 return;
             }
-
-            print_line(console, "Authentication failed.");
+            (void)auth_event("login-failed",~0u,~0u);
+            print_line(console,"Authentication failed.");
         }
     }
 }
@@ -332,7 +358,7 @@ static bool update_account(
                 sizeof(new_name),
                 false
             ) ||
-            !account_valid_name(new_name)
+            !account_valid_name(new_name) || !identity_root_rename_ok(new_name)
         ) {
             print_line(console, "Invalid or reserved username.");
             goto done;
@@ -357,7 +383,7 @@ static bool update_account(
     } else {
         print_line(
             console,
-            "Blank password: isolated VM testing only."
+            "A nonblank password is required."
         );
 
         vga_write(console, "New Password: ");
@@ -379,7 +405,7 @@ static bool update_account(
         );
 
         if (
-            !first ||
+            !first || !*next ||
             !second ||
             !crypto_equal(
                 (uint8_t *)next,
@@ -389,7 +415,7 @@ static bool update_account(
         ) {
             print_line(
                 console,
-                "Passwords differ or exceed 64 characters."
+                "Passwords are empty, too long, or different."
             );
 
             goto done;
@@ -450,7 +476,8 @@ done:
 
 _Noreturn void shell_run(struct vga_console *console)
 {
-    char name[ACCOUNT_NAME_MAX + 1];
+    struct shell_session session = {0};
+    char *name = session.name;
     char cwd[SHELL_PATH_CAPACITY];
     char line[SHELL_LINE_CAPACITY];
 
@@ -463,6 +490,18 @@ _Noreturn void shell_run(struct vga_console *console)
 
     if (heap_self_test()) {
         status_ok(console, "Kernel heap initialized.");
+        net_start();
+
+        net_poll();
+
+        if (net4.up)
+            status_ok(
+                console,
+                "Initialized eth0. DHCP pending."
+            );
+        else
+            print_line(console, net4.state);
+
 
     } else {
         print_line(console, "Kernel heap self-test failed.");
@@ -472,7 +511,16 @@ _Noreturn void shell_run(struct vga_console *console)
     }
 
     for (;;) {
-        unlocked_session(console, name);
+        /* This login routine only returns after root setup or authentication. */
+        expired=false;
+        timing=false;
+        unlocked_session(console,&session);
+        if (!auth_event("login",session.uid,session.uid))
+            print_line(console,"Warning: authentication log unavailable.");
+        if(session.must_change)
+            print_line(console,"Legacy blank password: run passwd before continuing.");
+        timing=true;
+        activity=timer_ticks();
 
         if (!config_init(&cfg)) {
             copy_string(cfg.hostname, "nullos");
@@ -485,7 +533,7 @@ _Noreturn void shell_run(struct vga_console *console)
             );
         }
 
-        copy_string(cwd, "/root");
+        copy_string(cwd, session.home);
 
         for (;;) {
             vga_set_color(
@@ -501,7 +549,7 @@ _Noreturn void shell_run(struct vga_console *console)
             vga_putc(console, ':');
 
             vga_write(console, cwd);
-            vga_write(console, "# ");
+            vga_write(console, session.uid == 0 ? "# " : "$ ");
 
             vga_set_color(
                 console,
@@ -515,13 +563,27 @@ _Noreturn void shell_run(struct vga_console *console)
                 sizeof(line),
                 false
             )) {
+                if (expired) break;
                 print_line(console, "Command too long.");
                 continue;
             }
 
             bool active;
 
-            if (command_is(line, "passwd")) {
+            char *verb=line;
+            while(*verb==' ' || *verb=='\t') ++verb;
+            if(session.must_change && !command_is(line,"passwd") && !command_is(line,"logout")) {
+                print_line(console,"Set a nonblank root password with passwd, or logout.");
+                active=true;
+            } else if (verb[0]=='s' && verb[1]=='u' &&
+                       (!verb[2] || verb[2]==' ' || verb[2]=='\t')) {
+                char *target=verb+2;
+                while(*target==' ' || *target=='\t') ++target;
+                (void)switch_session(console,&session,cwd,target,read_line);
+                active=true;
+            } else if (session.uid!=0) {
+                active=commands_execute(console,cwd,line,&session,&cfg,read_line);
+            } else if (command_is(line, "passwd")) {
                 active = update_account(
                     console,
                     name,
@@ -545,7 +607,7 @@ _Noreturn void shell_run(struct vga_console *console)
                     console,
                     cwd,
                     line,
-                    name,
+                    &session,
                     &cfg,
                     read_line
                 );
@@ -554,11 +616,24 @@ _Noreturn void shell_run(struct vga_console *console)
 
             crypto_wipe(line, sizeof(line));
 
-            if (!active)
+            if (session.must_change && active && !expired &&
+                !account_authenticate_root(session.name,"")) {
+                /* End the restricted session, never promote it on a failed credential read. */
+                active=false;
+            }
+            if (!active || expired)
                 break;
         }
 
+        timing=false;
+        bool logged=auth_event(expired?"expired":"logout",session.uid,session.uid);
+        crypto_wipe(&session, sizeof(session));
+        crypto_wipe(cwd, sizeof(cwd));
+        crypto_wipe(line, sizeof(line));
         vga_clear(console);
+        if(expired) print_line(console,"Session expired (15 minutes idle).");
+        if(!logged) print_line(console,"Warning: audit write failed.");
+        expired=false;
 
         print_line(
             console,

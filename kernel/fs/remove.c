@@ -158,6 +158,7 @@ static bool clear_entry(
                 return false;
             }
 
+            nf_forget(dir,i*ENTRIES_PER_SECTOR+slot);
             return true;
         }
     }

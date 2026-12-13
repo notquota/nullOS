@@ -8,10 +8,21 @@ struct help_entry {
 };
 
 static const struct help_entry entries[] = {
-    {
-        "Files", "ls", "ls [PATH]",
-        "List files and directories."
-    },
+    {"AST","ast","ast help [COMMAND]","Display the AST system command reference."},
+    {"AST","ast","ast info | status | version","Display host information or live statistics."},
+    {"AST","ast","ast drivers [list|status]","List built-ins and available checks."},
+    {"AST","ast","ast pkg [list|status|info NAME]","Inspect local package records."},
+    {"AST","ast","ast config [hostname|clock] [VALUE]","Read settings or change them as root."},
+    {"AST","ast","ast update","Report whether the updater is available."},
+    {"Files","ls","ls [-la] [PATH]","List entries; -a includes dotfiles, -l shows modes."},
+    {"Files","tree","tree [PATH]","Show nested directories and files."},
+    {"Files","find","find PATH [NAME]","Print paths matching an exact name."},
+    {"Files","du","du [PATH]","Sum visible logical file sizes in bytes."},
+    {"Files","realpath","realpath PATH","Show the normalized path to an existing entry."},
+    {"Files","file","file PATH","Identify a file from its first data block."},
+    {"Files","mv","mv SRC DEST","Rename; cross-directory files up to 64 KiB."},
+    {"Files","chmod","chmod MODE PATH","Set three octal mode digits (metadata only)."},
+    {"Files","chown","chown UID PATH","Set numeric owner (metadata only)."},
     {
         "Files", "cd", "cd [PATH]",
         "Change the current directory."
@@ -107,10 +118,25 @@ static const struct help_entry entries[] = {
         "Accounts", "whoami", "whoami",
         "Display the current username."
     },
-    {
-        "Accounts", "id", "id",
-        "Display user and group identifiers."
-    },
+    {"Accounts", "id", "id [-u|-g]", "Show user and primary group IDs."},
+    {"Accounts", "groups", "groups", "Print the primary group name."},
+    {"Accounts","su","su [NAME]","Switch session using the target password."},
+    {"Accounts","sudo","sudo -l | sudo COMMAND","Run one permitted command as administrator."},
+    {"Accounts","sudoers","sudoers list | grant NAME | revoke NAME","Manage delegated users as root."},
+    {"Accounts","authlog","authlog","Display recent sign-in and delegation events."},
+    {"Accounts","getent","getent passwd|group [NAME]","Show saved users or primary groups."},
+    {"Accounts","groupadd","groupadd NAME","Create a group with an automatic GID."},
+    {"Accounts","useradd","useradd NAME [GROUP]","Create a locked user and private home."},
+    {"Accounts","userdel","userdel NAME","Remove a regular user; preserve all files."},
+    {"Accounts","groupdel","groupdel GROUP","Remove an unused custom group."},
+    {"Accounts","groupmod","groupmod -n NEW OLD","Rename a custom group without changing its ID."},
+    {"Accounts","usermod","usermod -g GROUP USER","Change the primary group."},
+    {"Accounts","usermod","usermod -aG|-rG GROUP USER","Add or remove supplementary membership."},
+    {"Accounts","usermod","usermod -l NEW OLD","Rename an account; keep its existing home."},
+    {"Accounts","usermod","usermod -m USER","Create a missing home for a legacy user."},
+    {"Accounts","usermod","usermod -L|-U USER","Lock or unlock a user with a password and home."},
+    {"Accounts","passwd","passwd USER | passwd -S USER","Set a regular user's password or inspect status."},
+    {"Accounts","groups","groups USER","Show primary and supplementary groups."},
     {
         "Accounts", "account", "account [rename]",
         "Display or rename the root account."

@@ -1,4 +1,6 @@
 #include "commands.h"
+#include "../security/identity.h"
+#include "../security/crypto.h"
 #include "help.h"
 #include "user_bridge.h"
 #include "../drivers/legacy.h"
@@ -209,7 +211,7 @@ static bool resolve_path(
 
 static bool private_file(const char *path)
 {
-    return equal(path, "/root/.account") ||
+    return equal(path,AUTH_PATH) || equal(path,IDENTITY_PATH) || equal(path,NF_META) || equal(path, "/root/.account") ||
            equal(path, CONFIG_PATH);
 }
 
@@ -236,6 +238,18 @@ static bool reserved_dir(const char *path)
         "/var/lib",
         "/var/lib/packages",
         "/var/log",
+        "/boot",
+        "/lib",
+        "/mnt",
+        "/opt",
+        "/proc",
+        "/run",
+        "/sbin",
+        "/sys",
+        "/usr/lib",
+        "/usr/share",
+        "/var/cache",
+        "/var/tmp",
         "/apps"
     };
 
@@ -1189,15 +1203,308 @@ static void show_time(
  * COMMAND DISPATCHER
  * ================================================== */
 
+
+static void nf_print(struct vga_console *c,const char *path,
+                     const struct nullfs_entry *e,bool detail)
+{
+    uint8_t saved=c->color;
+    if (detail) {
+        unsigned mode,uid;
+        if (!nf_attr(path,&mode,&uid,false)) {
+            print_line(c,"ls: metadata read error");return;
+        }
+        vga_putc(c,e->type==NULLFS_DIRECTORY?'d':'-');
+        for (unsigned k=0;k<9;k++)
+            vga_putc(c,(mode&(0400u>>k))?"rwx"[k%3]:'-');
+        vga_write(c,"  uid="); number(c,uid);
+        vga_write(c,"  "); number(c,e->size); vga_write(c," B  ");
+    }
+    if (e->type==NULLFS_DIRECTORY) vga_set_color(c,VGA_LIGHT_CYAN,VGA_BLACK);
+    vga_write(c,e->name);
+    if (e->type==NULLFS_DIRECTORY) vga_putc(c,'/');
+    c->color=saved;
+    vga_putc(c,'\n');
+}
+
+static bool nf_walk(struct vga_console *c,char *p,const char *cmd,
+                    const char *match,bool all,bool detail)
+{
+    struct nullfs_entry e;
+    if (!nullfs_lookup(p,&e) || equal(p,IDENTITY_PATH) || equal(p,NF_META) || equal(p,"/root/.account")) return false;
+    bool ls=equal(cmd,"ls"),tree=equal(cmd,"tree"),find=equal(cmd,"find");
+    bool dir=e.type==NULLFS_DIRECTORY;
+    if (ls && !dir) { nf_print(c,p,&e,detail);return true; }
+    if (tree || (find && (!*match || equal(match,e.name)))) print_line(c,p);
+    uint64_t bytes=dir?0:e.size;
+    unsigned count=0,d=0;
+    struct frame {uint32_t block;unsigned slot,len;};
+    struct frame stack[NULLFS_PATH_DEPTH+1];
+    stack[0]=(struct frame){e.first_block,0,length(p)};
+    while (dir) {
+        struct frame *f=&stack[d];
+        p[f->len]=0;
+        if (f->slot==NULLFS_ROOT_ENTRIES) {
+            if (!d) break;
+            --d;continue;
+        }
+        int r=nf_slot(f->block,f->slot++,&e);
+        if (r<0) return false;
+        if (!r || (e.name[0]=='.' && !all)) continue;
+        unsigned n=f->len;
+        if (n>1 && n+1<SHELL_PATH_CAPACITY) p[n++]='/';
+        if (n+length(e.name)>=SHELL_PATH_CAPACITY) return false;
+        copy_string(p+n,e.name);
+        if (equal(p,IDENTITY_PATH) || equal(p,NF_META) || equal(p,"/root/.account")) continue;
+        ++count;
+        if (ls) {nf_print(c,p,&e,detail); continue;}
+        if (tree) {
+            for (unsigned k=0;k<d;k++) vga_write(c,"  ");
+            vga_write(c,"|- ");nf_print(c,p,&e,false);
+        }
+        if (find && (!*match || equal(match,e.name))) print_line(c,p);
+        if (e.type==NULLFS_FILE) bytes+=e.size;
+        else {
+            if (d>=NULLFS_PATH_DEPTH) return false;
+            stack[++d]=(struct frame){e.first_block,0,length(p)};
+        }
+    }
+    if (ls && !count) print_line(c,"(No visible entries)");
+    if (equal(cmd,"du")) metric(c,"File bytes: ",bytes);
+    return true;
+}
+
+static void nf_file(struct vga_console *c,const char *p)
+{
+    struct nullfs_entry e;
+    uint8_t block[NULLFS_BLOCK_SIZE];
+    if (private_file(p) || !nullfs_lookup(p,&e)) {
+        print_line(c,"file: protected or unavailable");return;
+    }
+    if (e.type==NULLFS_DIRECTORY) {print_line(c,"directory");return;}
+    if (!e.size) {print_line(c,"empty file");return;}
+    if (!nullfs_read_block(e.first_block,block)) {
+        print_line(c,"file: read error");return;
+    }
+    uint8_t *b=block+4;
+    if (e.size>=4 && b[0]==127 && b[1]=='E' && b[2]=='L' && b[3]=='F') {
+        print_line(c,"ELF binary");return;
+    }
+    for (unsigned i=0;i<e.size && i<sizeof block-4;i++)
+        if ((b[i]<32 || b[i]>126) && b[i]!=9 && b[i]!=10 && b[i]!=13) {
+            print_line(c,"binary or non-ASCII data");return;
+        }
+    print_line(c,e.size>sizeof block-4?"ASCII text (sample)":"ASCII text");
+}
+
+static bool nf_commands(struct vga_console *c,const char *cwd,
+                        const char *cmd,char *arg)
+{
+    bool ls=equal(cmd,"ls"),find=equal(cmd,"find"),mv=equal(cmd,"mv");
+    bool mode=equal(cmd,"chmod"),owner=equal(cmd,"chown");
+    bool real=equal(cmd,"realpath"),file=equal(cmd,"file");
+    if (!ls && !find && !mv && !mode && !owner && !real && !file &&
+        !equal(cmd,"tree") && !equal(cmd,"du")) return false;
+    char p[SHELL_PATH_CAPACITY],q[SHELL_PATH_CAPACITY];
+    bool all=!ls,detail=false;
+    while (ls && *arg=='-') {
+        char *next=split(arg);
+        if (equal(arg,"--")) {arg=next;break;}
+        if (!arg[1]) goto usage;
+        for (unsigned i=1;arg[i];i++) {
+            if (arg[i]=='a') all=true;
+            else if (arg[i]=='l') detail=true;
+            else goto usage;
+        }
+        arg=next;
+    }
+    char *param=arg,*match="";
+    if (mode || owner) arg=split(arg);
+    if (find) match=split(arg);
+    if (mv) {
+        char *to=split(arg);
+        if (!*arg || !*to || !resolve_path(cwd,arg,p) ||
+            !resolve_path(cwd,to,q)) goto usage;
+        struct nullfs_entry dest,src;
+        if (nullfs_lookup(q,&dest) && dest.type==NULLFS_DIRECTORY) {
+            char base[SHELL_PATH_CAPACITY];
+            copy_string(base,q);
+            if (!nullfs_lookup(p,&src) || !resolve_path(base,src.name,q)) goto usage;
+        }
+        if (!protected_file(p) && nullfs_lookup(p,&src) &&
+            src.type==NULLFS_FILE && src.size>65536) {
+            const char *a=p,*b=q;
+            while (*a && *a==*b) { ++a; ++b; }
+            for (;*a;a++) if (*a=='/') {
+                print_line(c,"mv: cross-directory file limit is 64 KiB");return true;
+            }
+            for (;*b;b++) if (*b=='/') {
+                print_line(c,"mv: cross-directory file limit is 64 KiB");return true;
+            }
+        }
+        if (protected_file(p) || protected_file(q) || reserved_dir(p) ||
+            reserved_dir(q) || ancestor(p,cwd) || !nf_move(p,q))
+            print_line(c,"mv: failed; check paths and destination (no overwrite)");
+        return true;
+    }
+    if (!*arg && (mode || owner || real || file)) goto usage;
+    if (!resolve_path(cwd,*arg?arg:".",p)) goto usage;
+    if (mode || owner) {
+        unsigned m,u,v=0,base=mode?8:10;
+        if (!*param || (mode && length(param)!=3)) goto usage;
+        for (;*param;param++) {
+            unsigned digit=(unsigned)(*param-'0');
+            if (digit>=base || v>(65535u-digit)/base) goto usage;
+            v=v*base+digit;
+        }
+        if (protected_file(p) || !nf_attr(p,&m,&u,false)) goto usage;
+        if (mode) m=v; else u=v;
+        if (!nf_attr(p,&m,&u,true)) print_line(c,"Cannot save attributes.");
+    } else if (file) nf_file(c,p);
+    else if (real) {
+        struct nullfs_entry e;
+        if (nullfs_lookup(p,&e) && !private_file(p)) print_line(c,p);
+        else print_line(c,"realpath: not found");
+    } else if (!nf_walk(c,p,cmd,match,all,detail))
+        print_line(c,"Path unavailable or directory read failed.");
+    return true;
+usage:
+    print_line(c,"Invalid arguments or protected path. See help Files.");
+    return true;
+}
+
+static void identity_message(struct vga_console *c,enum identity_result status)
+{
+    switch(status) {
+    case ID_OK: print_line(c,"Saved."); break;
+    case ID_INVALID: print_line(c,"Invalid operation or protected name."); break;
+    case ID_EXISTS: print_line(c,"Name or membership already exists."); break;
+    case ID_FULL: print_line(c,"No free identity or membership slots."); break;
+    case ID_GROUP_MISSING: print_line(c,"Unknown or reserved group."); break;
+    case ID_BUSY: print_line(c,"Group still has members."); break;
+    case ID_UNKNOWN: print_line(c,"No matching record."); break;
+    case ID_HOME: print_line(c,"Home conflict or storage error. Check /home; mode must be 700."); break;
+    case ID_LOCKED: print_line(c,"Set a password first."); break;
+    case ID_DAMAGED: print_line(c,"Invalid identity database; refusing update."); break;
+    case ID_ENTROPY: print_line(c,"Hardware randomness unavailable."); break;
+    default: print_line(c,"Storage error. Check getent and /home before retrying."); break;
+    }
+}
+static void change_password(struct vga_console *c,const char *name,shell_input_fn input)
+{
+    char a[ACCOUNT_PASSWORD_MAX+1]={0},b[ACCOUNT_PASSWORD_MAX+1]={0};
+    const struct identity_record *u=identity_find(false,name);
+    if(!u || !u->id || !input) {
+        print_line(c,"Use passwd NAME for a regular user; passwd alone for root.");
+        return;
+    }
+    vga_write(c,"New password: ");
+    bool first=input(c,a,sizeof a,true);
+    vga_write(c,"Confirm password: ");
+    bool second=input(c,b,sizeof b,true);
+    if(!first || !second || !*a || !crypto_equal((const uint8_t *)a,(const uint8_t *)b,sizeof a))
+        print_line(c,"Empty, too long, or different passwords. Not saved.");
+    else identity_message(c,identity_password(name,a));
+    crypto_wipe(a,sizeof a);crypto_wipe(b,sizeof b);
+}
+static void show_identities(struct vga_console *c,bool g,const char *filter)
+{
+    unsigned count=0;
+    for(unsigned i=0;i<identity_count(g);i++) {
+        const struct identity_record *r=identity_at(g,i);
+        if(*filter && !equal(filter,r->name)) continue;
+        vga_write(c,r->name);
+        vga_write(c,r->locked?":!:":":x:");number(c,r->id);vga_putc(c,':');
+        if(g) {
+            bool comma=false;
+            for(unsigned j=1;j<identity_count(false);j++) {
+                const struct identity_record *u=identity_at(false,j);
+                if(u->gid==r->id || !identity_member(u,r->id)) continue;
+                if(comma) vga_putc(c,',');
+                vga_write(c,u->name);comma=true;
+            }
+        } else {
+            number(c,r->gid);vga_write(c,"::");
+            if(!i) vga_write(c,"/root");
+            else if(*r->home) {vga_write(c,"/home/");vga_write(c,r->home);}
+            vga_putc(c,':');
+        }
+        vga_putc(c,'\n');++count;
+    }
+    if(!count) identity_message(c,ID_UNKNOWN);
+}
+static bool identity_command(struct vga_console *c,const struct shell_session *s,
+                             const char *cmd,char *arg,shell_input_fn input)
+{
+    bool query=equal(cmd,"getent"),groups=equal(cmd,"groups") && *arg;
+    bool ga=equal(cmd,"groupadd"),ua=equal(cmd,"useradd");
+    bool gd=equal(cmd,"groupdel"),ud=equal(cmd,"userdel");
+    bool gm=equal(cmd,"groupmod"),um=equal(cmd,"usermod"),pw=equal(cmd,"passwd");
+    if(!query&&!groups&&!ga&&!ua&&!gd&&!ud&&!gm&&!um&&!pw) return false;
+    if(!s->authenticated || s->uid!=0) {
+        print_line(c,"Administrator session required.");return true;
+    }
+    char *b=split(arg),*d=split(b),*tail=split(d);
+    if(!*arg || *tail) goto usage;
+    enum identity_result status=identity_load();
+    if(status!=ID_OK) {identity_message(c,status);return true;}
+    if(query && !*d && (equal(arg,"passwd") || equal(arg,"group"))) {
+        show_identities(c,equal(arg,"group"),b);
+    } else if(groups && !*b) {
+        const struct identity_record *u=identity_find(false,arg);
+        if(!u) { identity_message(c,ID_UNKNOWN);return true; }
+        for(unsigned i=0;i<identity_count(true);i++) {
+            const struct identity_record *g=identity_at(true,i);
+            if(identity_member(u,g->id)) {vga_write(c,g->name);vga_putc(c,' ');}
+        }
+        vga_putc(c,'\n');
+    } else if((ga && !*b) || (ua && !*d)) {
+        status=identity_add(ga,arg,b);
+        if(status==ID_OK && ua) print_line(c,"User saved; home created; login locked.");
+        else identity_message(c,status);
+    } else if((gd || ud) && !*b) {
+        status=identity_edit(gd,arg,"delete","");
+        if(status==ID_OK && ud) print_line(c,"Account removed; home and files retained.");
+        else identity_message(c,status);
+    } else if((gm||um) && *b && *d && equal(arg,gm?"-n":"-l")) {
+        identity_message(c,identity_edit(gm,d,"rename",b));
+    } else if(um && *b && !*d && (equal(arg,"-L") || equal(arg,"-U") || equal(arg,"-m"))) {
+        identity_message(c,identity_edit(false,b,arg,""));
+    } else if(um && *b && *d && (equal(arg,"-g") || equal(arg,"-aG") || equal(arg,"-rG"))) {
+        identity_message(c,identity_edit(false,d,arg,b));
+    } else if(pw && !*b) {
+        change_password(c,arg,input);
+    } else if(pw && equal(arg,"-S") && *b && !*d) {
+        const struct identity_record *u=identity_find(false,b);
+        if(!u || !u->id) identity_message(c,ID_INVALID);
+        else {
+            vga_write(c,u->locked?"locked; ":"unlocked; ");
+            print_line(c,u->has_password?"password set":"no password");
+        }
+    } else goto usage;
+    return true;
+usage:
+    print_line(c,"Invalid arguments. See help Accounts.");
+    return true;
+}
+
+#include "access.inc"
+#include "ast.inc"
+
 bool commands_execute(
     struct vga_console *console,
     char cwd[SHELL_PATH_CAPACITY],
     char *line,
-    const char *name,
+    const struct shell_session *session,
     struct system_config *cfg,
     shell_input_fn input
 )
 {
+    if (!session || !session->authenticated || !session->name[0] ||
+        !session->home || !session->group)
+        return false;
+
+    const char *name = session->name;
+
     while (space(*line))
         ++line;
 
@@ -1205,6 +1512,24 @@ bool commands_execute(
         return true;
 
     char *argument = split(line);
+    if (equal(line,"logout") && !*argument) return false;
+    if (session->must_change) {print_line(console,"Change administrator password first.");return true;}
+    if(ip_cmd(console,line,argument)) return true;
+    if (equal(line,"ast")) {
+        ast_run(console,session,cfg,argument);
+        return true;
+    }
+    if (!*argument && (equal(line,"cat") || equal(line,"stat") ||
+        equal(line,"mkdir") || equal(line,"touch"))) {
+        vga_write(console,"Usage: ");
+        if (session->uid && equal(line,"stat")) vga_write(console,"sudo ");
+        vga_write(console,line);
+        print_line(console,equal(line,"mkdir")?" DIRECTORY":" PATH");
+        return true;
+    }
+    if (access_command(console,cwd,session,line,argument,cfg,input)) return true;
+    if (identity_command(console,session,line,argument,input)) return true;
+    if (nf_commands(console,cwd,line,argument)) return true;
 
     char path[SHELL_PATH_CAPACITY];
 
@@ -1377,19 +1702,36 @@ bool commands_execute(
         vga_write(console, "Administrator: ");
         print_line(console, name);
 
-        print_line(console, "UID: 0");
-        print_line(console, "Home: /root");
+        metric(console, "UID: ", session->uid);
+        metric(console, "GID: ", session->gid);
+        vga_write(console, "Home: ");
+        print_line(console, session->home);
 
     } else if (equal(line, "whoami") && !*argument) {
 
         print_line(console, name);
 
-    } else if (equal(line, "id") && !*argument) {
+    } else if (equal(line, "groups") && !*argument) {
+        print_line(console, session->group);
 
-        vga_write(console, "uid=0(");
-        vga_write(console, name);
-
-        print_line(console, ") gid=0(root)");
+    } else if (equal(line, "id")) {
+        if (equal(argument, "-u")) {
+            metric(console, "", session->uid);
+        } else if (equal(argument, "-g")) {
+            metric(console, "", session->gid);
+        } else if (*argument) {
+            print_line(console, "Usage: id [-u|-g]");
+        } else {
+            vga_write(console, "uid=");
+            number(console, session->uid);
+            vga_putc(console, '(');
+            vga_write(console, name);
+            vga_write(console, ") gid=");
+            number(console, session->gid);
+            vga_putc(console, '(');
+            vga_write(console, session->group);
+            print_line(console, ")");
+        }
 
     /* Terminal */
 

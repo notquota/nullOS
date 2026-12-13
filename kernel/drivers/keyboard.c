@@ -1,67 +1,147 @@
 #include "legacy.h"
 #include "keys.h"
+#include "ps2.h"
+#include "mouse.h"
+
 #include "../arch/x86_64/io.h"
 #include "../arch/x86_64/tables.h"
 
-static volatile char queue[64]
-    __attribute__((section(".data"))) = {0};
+#define DATA __attribute__((section(".data")))
 
-static volatile unsigned head
-    __attribute__((section(".data"))) = 0;
+/* ==================================================
+ * INPUT STATE
+ * ================================================== */
 
-static volatile unsigned tail
-    __attribute__((section(".data"))) = 0;
+static volatile char queue[128]
+    DATA = {0};
 
-static unsigned shifts
-    __attribute__((section(".data"))) = 0;
+static volatile unsigned head DATA = 0;
+static volatile unsigned tail DATA = 0;
 
-static bool extended
-    __attribute__((section(".data"))) = false;
+static unsigned shifts DATA = 0;
+static unsigned skip DATA = 0;
 
-static unsigned skip
-    __attribute__((section(".data"))) = 0;
+static bool extended DATA = false;
+
+/* ==================================================
+ * KEYBOARD MAP
+ * ================================================== */
 
 static const char normal[128] = {
-    [2]='1', [3]='2', [4]='3', [5]='4',
-    [6]='5', [7]='6', [8]='7', [9]='8',
-    [10]='9', [11]='0', [12]='-', [13]='=',
+    [2] = '1',
+    [3] = '2',
+    [4] = '3',
+    [5] = '4',
+    [6] = '5',
+    [7] = '6',
+    [8] = '7',
+    [9] = '8',
+    [10] = '9',
+    [11] = '0',
+    [12] = '-',
+    [13] = '=',
 
-    [14]='\b',
+    [14] = '\b',
 
-    [16]='q', [17]='w', [18]='e', [19]='r',
-    [20]='t', [21]='y', [22]='u', [23]='i',
-    [24]='o', [25]='p', [26]='[', [27]=']',
+    [16] = 'q',
+    [17] = 'w',
+    [18] = 'e',
+    [19] = 'r',
+    [20] = 't',
+    [21] = 'y',
+    [22] = 'u',
+    [23] = 'i',
+    [24] = 'o',
+    [25] = 'p',
+    [26] = '[',
+    [27] = ']',
 
-    [28]='\n',
+    [28] = '\n',
 
-    [30]='a', [31]='s', [32]='d', [33]='f',
-    [34]='g', [35]='h', [36]='j', [37]='k',
-    [38]='l', [39]=';', [40]='\'', [41]='`',
+    [30] = 'a',
+    [31] = 's',
+    [32] = 'd',
+    [33] = 'f',
+    [34] = 'g',
+    [35] = 'h',
+    [36] = 'j',
+    [37] = 'k',
+    [38] = 'l',
+    [39] = ';',
+    [40] = '\'',
+    [41] = '`',
 
-    [43]='\\', [44]='z', [45]='x', [46]='c',
-    [47]='v', [48]='b', [49]='n', [50]='m',
-    [51]=',', [52]='.', [53]='/', [57]=' '
+    [43] = '\\',
+    [44] = 'z',
+    [45] = 'x',
+    [46] = 'c',
+    [47] = 'v',
+    [48] = 'b',
+    [49] = 'n',
+    [50] = 'm',
+    [51] = ',',
+    [52] = '.',
+    [53] = '/',
+
+    [57] = ' '
 };
 
 static const char shifted[128] = {
-    [2]='!', [3]='@', [4]='#', [5]='$',
-    [6]='%', [7]='^', [8]='&', [9]='*',
-    [10]='(', [11]=')', [12]='_', [13]='+',
+    [2] = '!',
+    [3] = '@',
+    [4] = '#',
+    [5] = '$',
+    [6] = '%',
+    [7] = '^',
+    [8] = '&',
+    [9] = '*',
+    [10] = '(',
+    [11] = ')',
+    [12] = '_',
+    [13] = '+',
 
-    [26]='{', [27]='}', [39]=':', [40]='"',
-    [41]='~', [43]='|', [51]='<', [52]='>',
-    [53]='?'
+    [26] = '{',
+    [27] = '}',
+    [39] = ':',
+    [40] = '"',
+    [41] = '~',
+    [43] = '|',
+    [51] = '<',
+    [52] = '>',
+    [53] = '?'
 };
 
-static void enqueue(char c)
-{
-    unsigned next = (head + 1) % sizeof(queue);
+/* ==================================================
+ * INPUT QUEUE
+ * ================================================== */
 
-    if (c && next != tail) {
-        queue[head] = c;
-        head = next;
-    }
+void ps2_enqueue(char event)
+{
+    unsigned next =
+        (head + 1) % sizeof(queue);
+
+    if (!event || next == tail)
+        return;
+
+    queue[head] = event;
+    head = next;
 }
+
+bool keyboard_pop(char *character)
+{
+    if (!character || head == tail)
+        return false;
+
+    *character = queue[tail];
+
+    tail = (tail + 1) % sizeof(queue);
+
+    return true;
+}
+
+/* ==================================================
+ * KEYBOARD SCANCODE DECODER
+ * ================================================== */
 
 static void decode(uint8_t code)
 {
@@ -70,63 +150,125 @@ static void decode(uint8_t code)
         return;
     }
 
+    if (code == 0xe1) {
+        extended = false;
+        skip = 5;
+        return;
+    }
+
     if (code == 0xe0) {
         extended = true;
         return;
     }
 
-    if (extended) {
-        extended = false;
-
-        if (code == 0x49)
-            enqueue(KEY_PAGE_UP);
-
-        if (code == 0x51)
-            enqueue(KEY_PAGE_DOWN);
-
-        return;
-    }
-
-    if (code == 0xe1) {
-        skip = 5;
-        return;
-    }
+    bool was_extended = extended;
+    extended = false;
 
     unsigned key = code & 0x7f;
 
-    if (key == 0x2a || key == 0x36) {
-        unsigned bit = key == 0x2a ? 1 : 2;
+    bool released =
+        (code & 0x80) != 0;
 
-        if (code & 0x80) {
+    /* Shift keys */
+
+    if (!was_extended &&
+        (key == 0x2a || key == 0x36)) {
+
+        unsigned bit =
+            key == 0x2a ? 1u : 2u;
+
+        if (released)
             shifts &= ~bit;
-        } else {
+        else
             shifts |= bit;
-        }
 
         return;
     }
 
-    if (code & 0x80) {
+    if (released)
+        return;
+
+    /* Page Up, F5 and Shift + Up */
+
+    if (key == 0x49 ||
+        (!was_extended && key == 0x3f) ||
+        (was_extended && shifts &&
+         key == 0x48)) {
+
+        ps2_enqueue(KEY_PAGE_UP);
         return;
     }
 
-    char c = normal[key];
+    /* Page Down, F6 and Shift + Down */
+
+    if (key == 0x51 ||
+        (!was_extended && key == 0x40) ||
+        (was_extended && shifts &&
+         key == 0x50)) {
+
+        ps2_enqueue(KEY_PAGE_DOWN);
+        return;
+    }
+
+    if (was_extended)
+        return;
+
+    char character = normal[key];
 
     if (shifts) {
-        if (c >= 'a' && c <= 'z') {
-            c -= 'a' - 'A';
+        if (character >= 'a' &&
+            character <= 'z') {
+
+            character -= 'a' - 'A';
+
         } else if (shifted[key]) {
-            c = shifted[key];
+            character = shifted[key];
         }
     }
 
-    unsigned next = (head + 1) % sizeof(queue);
+    ps2_enqueue(character);
+}
 
-    if (c && next != tail) {
-        queue[head] = c;
-        head = next;
+/* ==================================================
+ * SHARED PS/2 INPUT DISPATCHER
+ * ================================================== */
+
+static void dispatch_input(void)
+{
+    for (unsigned i = 0; i < 32; ++i) {
+        uint8_t status = inb(0x64);
+
+        if (!(status & 1))
+            break;
+
+        uint8_t data = inb(0x60);
+
+        /* Parity or timeout error. */
+
+        if (status & 0xc0) {
+            if (status & 0x20) {
+                mouse_reset_packet();
+            } else {
+                extended = false;
+                skip = 0;
+                shifts = 0;
+            }
+
+            continue;
+        }
+
+        /* Route auxiliary input to mouse. */
+
+        if (status & 0x20)
+            mouse_receive(data);
+        else
+            decode(data);
     }
 }
+
+/* ==================================================
+ * INTERRUPT HANDLERS
+ * ================================================== */
 
 __attribute__((interrupt))
 static void keyboard_interrupt(
@@ -135,25 +277,41 @@ static void keyboard_interrupt(
 {
     (void)frame;
 
-    uint8_t status = inb(0x64);
-
-    if (status & 1) {
-        uint8_t code = inb(0x60);
-
-        if (!(status & 0xe0)) {
-            decode(code);
-        }
-    }
+    dispatch_input();
 
     outb(0x20, 0x20);
 }
 
-static bool send(uint16_t port, uint8_t value)
+__attribute__((interrupt))
+static void mouse_interrupt(
+    struct interrupt_frame *frame
+)
 {
-    for (unsigned i = 0; i < 100000; ++i) {
+    (void)frame;
+
+    dispatch_input();
+
+    /* Acknowledge slave and master PIC. */
+
+    outb(0xa0, 0x20);
+    outb(0x20, 0x20);
+}
+
+/* ==================================================
+ * PS/2 CONTROLLER COMMUNICATION
+ * ================================================== */
+
+bool ps2_write(
+    uint16_t port,
+    uint8_t value
+)
+{
+    for (unsigned i = 0;
+         i < 100000;
+         ++i) {
+
         if (!(inb(0x64) & 2)) {
             outb(port, value);
-
             return true;
         }
     }
@@ -161,52 +319,90 @@ static bool send(uint16_t port, uint8_t value)
     return false;
 }
 
-static bool receive(uint8_t *value)
+bool ps2_read(
+    bool auxiliary,
+    uint8_t *value
+)
 {
-    for (unsigned i = 0; i < 100000; ++i) {
+    for (unsigned i = 0;
+         i < 100000;
+         ++i) {
+
         uint8_t status = inb(0x64);
 
-        if (status & 1) {
-            uint8_t data = inb(0x60);
+        if (!(status & 1))
+            continue;
 
-            if (!(status & 0xe0)) {
-                *value = data;
+        uint8_t data = inb(0x60);
 
-                return true;
-            }
-        }
-    }
+        bool source_is_mouse =
+            (status & 0x20) != 0;
 
-    return false;
-}
+        if (!(status & 0xc0) &&
+            source_is_mouse == auxiliary) {
 
-static bool keyboard_command(uint8_t command)
-{
-    uint8_t reply;
-
-    for (unsigned i = 0; i < 3; ++i) {
-        if (!send(0x60, command)
-            || !receive(&reply)) {
-            return false;
-        }
-
-        if (reply == 0xfa) {
+            *value = data;
             return true;
         }
-
-        if (reply != 0xfe) {
-            return false;
-        }
     }
 
     return false;
 }
+
+bool ps2_command(
+    bool auxiliary,
+    uint8_t command
+)
+{
+    for (unsigned i = 0; i < 3; ++i) {
+        uint8_t reply;
+
+        /* Route the next command to the mouse. */
+
+        if (auxiliary &&
+            !ps2_write(0x64, 0xd4)) {
+
+            return false;
+        }
+
+        if (!ps2_write(0x60, command) ||
+            !ps2_read(auxiliary, &reply)) {
+
+            return false;
+        }
+
+        /* Acknowledged. */
+
+        if (reply == 0xfa)
+            return true;
+
+        /* Resend requested. */
+
+        if (reply != 0xfe)
+            return false;
+    }
+
+    return false;
+}
+
+static bool write_config(uint8_t config)
+{
+    return ps2_write(0x64, 0x60)
+        && ps2_write(0x60, config);
+}
+
+/* ==================================================
+ * INPUT INITIALIZATION
+ * ================================================== */
 
 bool keyboard_init(void)
 {
     uint8_t config;
 
-    head = tail = shifts = skip = 0;
+    head = 0;
+    tail = 0;
+    shifts = 0;
+    skip = 0;
     extended = false;
 
     idt_set_handler(
@@ -214,10 +410,20 @@ bool keyboard_init(void)
         (uintptr_t)keyboard_interrupt
     );
 
-    if (!send(0x64, 0xad)
-        || !send(0x64, 0xa7)) {
+    idt_set_handler(
+        0x2c,
+        (uintptr_t)mouse_interrupt
+    );
+
+    /* Disable both PS/2 ports. */
+
+    if (!ps2_write(0x64, 0xad) ||
+        !ps2_write(0x64, 0xa7)) {
+
         return false;
     }
+
+    /* Flush stale controller data. */
 
     for (unsigned i = 0;
          i < 64 && (inb(0x64) & 1);
@@ -226,41 +432,52 @@ bool keyboard_init(void)
         (void)inb(0x60);
     }
 
-    if (!send(0x64, 0x20)
-        || !receive(&config)) {
+    /* Read controller configuration. */
+
+    if (!ps2_write(0x64, 0x20) ||
+        !ps2_read(false, &config)) {
+
         return false;
     }
 
-    config = (config | 0x60) & ~0x03;
+    config = (config | 0x70) & ~0x03;
 
-    if (!send(0x64, 0x60)
-        || !send(0x60, config)
-        || !send(0x64, 0xae)) {
+    if (!write_config(config) ||
+        !ps2_write(0x64, 0xae) ||
+        !ps2_command(false, 0xf5) ||
+        !ps2_command(false, 0xf0) ||
+        !ps2_command(false, 2)) {
+
         return false;
     }
 
-    if (!keyboard_command(0xf5)
-        || !keyboard_command(0xf0)
-        || !keyboard_command(2)
-        || !keyboard_command(0xf4)) {
+    /* Mouse initialization is optional. */
+
+    bool mouse = mouse_prepare();
+
+    if (!mouse)
+        (void)ps2_write(0x64, 0xa7);
+
+    /* Enable keyboard scanning. */
+
+    if (!ps2_command(false, 0xf4))
         return false;
+
+    /* Enable mouse reporting if available. */
+
+    if (mouse && !mouse_start()) {
+        mouse = false;
+
+        (void)ps2_write(0x64, 0xa7);
     }
 
-    config = (config | 1) & ~0x10;
+    config = (config | 0x41) & ~0x10;
 
-    return send(0x64, 0x60)
-        && send(0x60, config);
-}
-
-bool keyboard_pop(char *character)
-{
-    if (head == tail) {
-        return false;
+    if (mouse) {
+        config = (config | 0x02) & ~0x20;
+    } else {
+        config = (config | 0x20) & ~0x02;
     }
 
-    *character = queue[tail];
-
-    tail = (tail + 1) % sizeof(queue);
-
-    return true;
+    return write_config(config);
 }
