@@ -52,6 +52,7 @@ void vga_scroll(
     int lines
 );
 
+void vga_progress10(struct vga_console *,const char *,const char *);
 void vga_live(struct vga_console *console);
 
 void vga_backspace(

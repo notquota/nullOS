@@ -22,6 +22,7 @@ static struct {
     uint8_t buf[GROUP85],catalog[CAT_MAX];
     struct vga_console *c;
     const char *cwd;
+    bool (*progress)(unsigned);
 } tx85 __attribute__((section(".data")))={0};
 
 static bool bad85(const char *s){return fail713(tx85.c,s);}
@@ -197,6 +198,7 @@ static bool read85(void *ctx,uint32_t offset,uint8_t *out,uint32_t count)
            !unpack85(bytes713+4,n,want) ||
            !hash85(tx85.buf,want,r->node->manifest+f->hash+part*32))
             return bad85("Invalid or incomplete package block.");
+        if(tx85.progress && !tx85.progress(want)) return false;
         r->last=part;
     }
     for(unsigned j=0;j<count;j++) out[j]=tx85.buf[at+j];
@@ -215,7 +217,7 @@ static bool stage85(Node85 *x)
 {
     Info85 *v=&x->now;
     char dir[48],rec[68],p[104];paths85(v->name,1,dir,rec);
-    vga_write(tx85.c,"Staging ");vga_write(tx85.c,v->name);metric(tx85.c,"  bytes: ",v->total);
+    if(!tx85.progress){vga_write(tx85.c,"Staging ");vga_write(tx85.c,v->name);metric(tx85.c,"  bytes: ",v->total);}
     if(!nullfs_create_entry(dir,NULLFS_DIRECTORY,0)) return false;
     x->staged=true;
     path85(p,dir,".catalog");

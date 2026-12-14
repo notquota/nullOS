@@ -534,6 +534,10 @@ _Noreturn void shell_run(struct vga_console *console)
         }
 
         copy_string(cwd, session.home);
+        if(!session.uid && !session.must_change){
+            ast_login10(console);
+            activity=timer_ticks();
+        }
 
         for (;;) {
             vga_set_color(

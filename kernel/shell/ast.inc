@@ -35,7 +35,7 @@ static const struct ast_topic ast_topics[] = {
     {"install","install NAME","Install signed data; NPKG files go into /apps/NAME."},
     {"verify","verify NAME","Verify a local NPKG against its signed catalog."},
     {"remove","remove NAME","Remove an unmodified NPKG and its receipt."},
-    {"update","update","Sync signed package catalog."},
+    {"update","update [--plan | --index]","Preview, sync only, or apply signed updates."},
     {"deps","deps NAME","List repository revision and direct requirements."},
     {"installed","installed NAME","Read installed revision and requirements offline."},
     {"upgrade","upgrade [NAME]","Upgrade named package or show system ISO staging details."},
@@ -179,6 +179,7 @@ static void ast_config(struct vga_console *c,const struct shell_session *s,
 
 #include "net.inc"
 #include "repo.inc"
+#include "update10.inc"
 static void ast_run(struct vga_console *c,const struct shell_session *s,
                     struct system_config *cfg,char *arg,const char *cwd)
 {
@@ -198,6 +199,12 @@ static void ast_run(struct vga_console *c,const struct shell_session *s,
         else nlocal(c,rest,equal(arg,"remove"),cwd);
         return;
     }
+    if(equal(arg,"update")){
+        if(s->uid){print_line(c,"Root required.");return;}
+        if(equal(rest,"--index")){unsigned n;(void)catalog713(c,&n,true);return;}
+        if(*rest && !equal(rest,"--plan")){print_line(c,"Usage: ast update [--plan | --index]");return;}
+        update10(c,cwd,*rest!=0,false);return;
+    }
     if(repo713(c,s->uid,arg,rest)) return;
     if(!*arg || equal(arg,"help") || equal(arg,"--help")) {ast_reference(c,rest);return;}
     if(equal(arg,"pci") || equal(arg,"wifi") || equal(arg,"net")) {
@@ -209,7 +216,7 @@ static void ast_run(struct vga_console *c,const struct shell_session *s,
     if(equal(arg,"pkg")) {ast_pkg(c,s,rest);return;}
     if(*rest) {ast_reference(c,arg);return;}
     if(equal(arg,"version") || equal(arg,"--version")) {
-        print_line(c,"AST 1.6  |  NullOS 9.8  |  net 7.13  |  x86_64");
+        print_line(c,"AST 2.0  |  NullOS 10.0  |  net 7.13  |  x86_64");
     } else if(equal(arg,"info")) {
         ast_heading(c,"NullOS x86_64");
         if(cfg) {vga_write(c,"Host: ");print_line(c,cfg->hostname);}

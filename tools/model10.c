@@ -1,0 +1,112 @@
+#define NULLOS_77_TEST 1
+#include <assert.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include "kernel/shell/commands.c"
+#include "kernel/drivers/ata.h"
+#include "kernel/fs/rootfs.h"
+static FILE *disk;
+uint32_t ata_sector_count(void){return 96*2048;}
+bool ata_read_sector(uint32_t lba,void *out){
+    assert(lba>=ATA_FS_START && lba<ata_sector_count());
+    return !fseek(disk,lba*512L,SEEK_SET) && fread(out,512,1,disk)==1;
+}
+bool ata_write_sector(uint32_t lba,const void *in){
+    assert(lba>=ATA_FS_START && lba<ata_sector_count());
+    return !fseek(disk,lba*512L,SEEK_SET) && fwrite(in,512,1,disk)==1;
+}
+bool rtc_read(struct rtc_time *t){(void)t;return false;}
+static char log713[32768];
+static unsigned pos;
+void vga_putc(struct vga_console *c,char x){
+    (void)c;assert(pos<32767);log713[pos++]=x;log713[pos]=0;
+}
+void vga_write(struct vga_console *c,const char *text){while(*text)vga_putc(c,*text++);}
+static unsigned busy,count713,broken;
+unsigned socket_count(void){return busy;}
+void socket_pump(void){}
+void socket_close(unsigned slot){assert(!slot);busy=0;}
+bool socket_done(unsigned slot,unsigned *n,const char **err){
+    assert(!slot);*n=count713;*err=0;return true;
+}
+const char *socket_start(unsigned slot,IP ip,uint16_t port,const uint8_t *q,
+                         unsigned n,uint8_t *out,unsigned cap){
+    assert(!busy && !slot && ip==HOST713 && port==PORT713);
+    extern unsigned current,raw85,rle85;
+    assert(n && n<60 && q[n-1]=='\n');
+    busy=1;
+    char path[96],which[64]={0};
+    memcpy(which,q,n-1);
+    if(!strncmp(which,"U ISO ",6)){
+        static unsigned calls;
+        out[0]=out[1]=out[2]=0;out[3]=1;
+        out[4]=(unsigned char)(++calls*25);if(calls==4) calls=0;
+        count713=5;return 0;
+    }
+    snprintf(path,sizeof path,"%u/%s",current,which);
+    FILE *fp=fopen(path,"rb");
+    if(!fp){fprintf(stderr,"Missing fixture %s\n",path);assert(0);}
+    unsigned size=fread(out+4,1,cap-4,fp);
+    assert(fgetc(fp)==EOF);fclose(fp);
+    assert(size>0);
+    count713=size+4;
+    out[0]=size>>24;out[1]=size>>16;out[2]=size>>8;out[3]=size;
+    if(!strncmp(which,"B ",2)){
+        assert(size<=GROUP85+1);
+        if(out[4]) rle85++;else raw85++;
+        if(broken && !strcmp(which,"B manual 0")) out[count713-1]^=1;
+    }
+    return 0;
+}
+unsigned current=8,raw85,rle85;
+static void clearLog(void){pos=0;log713[0]=0;}
+static struct vga_console console;
+static unsigned draws,last;
+void vga_progress10(struct vga_console *c,const char *a,const char *b)
+{
+    assert(strlen(a)<80 && strlen(b)<80);
+    assert(strstr(log713,"Files to update:"));
+    assert(!strstr(log713,"[  OK  ]"));
+    assert(up10.pct>=last && up10.pct<=100 && up10.iso<=100);
+    last=up10.pct;draws++;
+    vga_write(c,a);vga_write(c,"\n");vga_write(c,b);vga_write(c,"\n");
+}
+static void check(unsigned serial,bool dry,bool login,const char *want){
+    current=serial;draws=last=0;clearLog();
+    update10(&console,"/root",dry,login);
+    if(!strstr(log713,want)){fprintf(stderr,"Wanted %s: %s\n",want,log713);abort();}
+    if(strstr(log713,"[FAILED]"))assert(!strstr(log713,"[  OK  ]"));
+    assert(!busy);
+}
+int main(void){
+    disk=fopen("scratch.img","r+b");assert(disk);
+    assert(nullfs_mount() && nullfs_directory_init());nf_load();assert(rootfs_init());
+    check(10,true,false,"Preview only.");
+    assert(!exists85(INDEX713) && !exists85("/apps/manual") && !draws);
+    check(10,false,true,"Installed gitmini");
+    assert(exists85("/apps/gitmini") && !exists85("/apps/manual"));
+    check(10,false,false,"Installed manual");
+    assert(nsame("/apps/manual/readme","10",2) && draws>1);
+    assert(!exists85(TEMP10) && !exists85(BACK10));
+    check(10,false,false,"already current");assert(!draws);
+    broken=1;check(11,false,false,"Rolled back");broken=0;
+    assert(nsame("/apps/manual/readme","10",2) && nsame("/apps/gitmini/tool","10",2));
+    assert(!exists85("/apps/.stage-manual"));
+    check(11,false,false,"Updated manual");
+    assert(nsame("/apps/gitmini/tool","11",2));
+    assert(strstr(log713,"/apps/manual/readme")<strstr(log713,"Pulling update"));
+    assert(strstr(log713,"ISO (host staging) - 100% done") && last==100);
+    assert(strstr(log713,"[  OK  ]")>strstr(log713,"100% done"));
+    assert(!exists85(TEMP10) && !exists85(BACK10));
+    check(10,false,false,"Older or conflicting");
+    check(12,false,false,"Refusing removal");
+    assert(nsame("/apps/manual/readme","11",2));
+    assert(nullfs_write_file("/apps/manual/readme","edit",4));
+    check(13,false,false,"Changed or missing");
+    assert(nsame("/apps/manual/readme","edit",4));
+    assert(nullfs_mount() && nullfs_directory_init());
+    assert(nsame("/apps/manual/readme","edit",4));
+    fclose(disk);
+    puts("PASS: preview, login, additions, file list, two progress rows, final status order, rollback, remount, edit/removal protection");
+}

@@ -13,7 +13,7 @@ static const struct help_entry entries[] = {
     {"AST","ast","ast drivers [list|status]","List built-ins and available checks."},
     {"AST","ast","ast pkg [list|status|info NAME]","Inspect local package records."},
     {"AST","ast","ast config [hostname|clock] [VALUE]","Read settings or change them as root."},
-    {"AST","ast","ast update","Refresh the signed repository catalog."},
+    {"AST","ast","ast update [--plan | --index]","Update apps and stage a changed ISO on the host."},
     {"AST","ast","ast install|verify|remove NAME","Manage signed NPKG data files."},
     {"AST","ast","ast deps|installed|upgrade NAME","Inspect or update a package and dependencies."},
     {"Processes","lx","lx APP --out /root/NEW","Save a new file after successful exit."},

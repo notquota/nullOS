@@ -266,3 +266,20 @@ void vga_overlay(const struct vga_console *c,const uint16_t *pixels,unsigned y,u
     loc.row=y;loc.column=x;
     update_cursor(&loc);
 }
+
+/* Replace two reserved rows in the live view and scrollback without
+ * advancing the cursor or reprinting previous percentages. */
+void vga_progress10(struct vga_console *c,const char *first,const char *second)
+{
+    if(!c || !c->row || c->row>=HEIGHT) return;
+    vga_live(c);
+    for(unsigned i=0;i<2;i++){
+        unsigned y=c->row+i-1;
+        uint16_t *row=row_at(used-HEIGHT+y);
+        const char *s=i?second:first;
+        for(unsigned x=0;x<WIDTH;x++){
+            uint16_t value=cell(c,*s?*s++:' ');
+            if(value!=row[x]) VIDEO[y*WIDTH+x]=row[x]=value;
+        }
+    }
+}
