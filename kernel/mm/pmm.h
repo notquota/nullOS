@@ -27,6 +27,8 @@ bool pmm_ready(void);
 
 bool pmm_alloc_page(uint64_t *address);
 
+bool pmm_run11(unsigned count,uint64_t *address);
+
 bool pmm_free_page(uint64_t address);
 
 bool pmm_get_stats(

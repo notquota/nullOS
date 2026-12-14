@@ -3,6 +3,10 @@
 .global kernel_entry
 
 kernel_entry:
+    .byte 0xeb,8
+    .ascii "NULK0011"
+    movq %rdx, boot_tag11(%rip)
+    movq %rcx, boot_id11(%rip)
 
     cli
     cld
@@ -27,6 +31,9 @@ kernel_entry:
 
 .balign 16
 
+.global boot_tag11, boot_id11
+boot_tag11: .quad 0
+boot_id11: .quad 0
 kernel_stack:
 
     .zero 131072

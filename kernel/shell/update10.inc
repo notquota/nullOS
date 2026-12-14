@@ -13,6 +13,7 @@ static void tag10(struct vga_console *c,bool ok,const char *msg)
     c->color=(saved&0xf0)|(ok?VGA_LIGHT_GREEN:VGA_LIGHT_RED);
     vga_write(c,ok?"[  OK  ] ":"[FAILED] ");c->color=saved;print_line(c,msg);
 }
+#include "boot11.inc"
 static bool rpc10(const char *op,uint8_t *code)
 {
     char q[40]="U ";unsigned n;
@@ -110,14 +111,21 @@ static bool plan10(void)
     if(!nullfs_free_count(&avail) || avail<needed) return bad85("Insufficient space for staged files.");
     up10.mode='N';
     if(!up10.login && row85(index713,tx85.indexlen,"system")){
+#ifndef NULLOS_77_TEST
+        if(boot_vdi11()){
+            up10.mode='V';
+        }else
+#endif
+        {
         uint8_t code;
         if(!rpc10("CHECK",&code)) return false;
         if(code!='S' && code!='P' && code!='C') return bad85("Host ISO plan mismatch.");
         up10.mode=code;
+        }
     }
     metric(c,"Release: ",up10.serial);
     if(other) metric(c,"Legacy or raw items left unmanaged: ",other);
-    if(up10.refresh || tx85.used || up10.mode=='P') print_line(c,"Files to update:");
+    if(up10.refresh || tx85.used || up10.mode=='P' || up10.mode=='V') print_line(c,"Files to update:");
     else print_line(c,"No file changes.");
     for(unsigned i=0;i<tx85.used;i++){
         Node85 *x=&tx85.nodes[tx85.order[i]];
@@ -132,6 +140,7 @@ static bool plan10(void)
         vga_write(c,"  META    ");print_line(c,r);
     }
     if(up10.refresh) print_line(c,"  INDEX   " INDEX713);
+    if(up10.mode=='V') print_line(c,"  CHECK   system.bin -> inactive VDI slot if changed");
     if(up10.mode=='P') print_line(c,"  STAGE   system.bin -> NullOS-staged/ (host ISO)");
     return true;
 }
@@ -152,7 +161,8 @@ static void draw10(void)
     if(up10.mode=='P'){
         copy_string(image,"Updating ISO (host staging) - ");
         str85(image+length(image),up10.iso);append85(image,"% done");
-    }else if(up10.mode=='C') copy_string(image,"ISO - unchanged on host");
+    }else if(up10.mode=='V') copy_string(image,"VDI - kernel check after package commit");
+    else if(up10.mode=='C') copy_string(image,"ISO - unchanged on host");
     else if(up10.mode=='S') copy_string(image,"ISO - already staged on host");
     else copy_string(image,up10.login?"ISO - not part of login":"ISO - not in catalog");
     vga_progress10(tx85.c,pull,image);
@@ -263,6 +273,9 @@ static void update10(struct vga_console *c,const char *cwd,bool preview,bool log
     finish10();tx85.progress=0;
     if(!ok) tag10(c,false,login?"Git refresh unavailable. Login continues.":"Update stopped. Check messages above.");
     else if(preview) print_line(c,"Preview only. No packages or ISO written.");
+#ifndef NULLOS_77_TEST
+    else if(!login && up10.mode=='V') stage11(c);
+#endif
 }
 void ast_login10(struct vga_console *c)
 {

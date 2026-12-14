@@ -35,6 +35,7 @@ static const struct ast_topic ast_topics[] = {
     {"install","install NAME","Install signed data; NPKG files go into /apps/NAME."},
     {"verify","verify NAME","Verify a local NPKG against its signed catalog."},
     {"remove","remove NAME","Remove an unmodified NPKG and its receipt."},
+    {"boot","boot [status|stage]","List VDI slots or retry a kernel update."},
     {"update","update [--plan | --index]","Preview, sync only, or apply signed updates."},
     {"deps","deps NAME","List repository revision and direct requirements."},
     {"installed","installed NAME","Read installed revision and requirements offline."},
@@ -199,6 +200,12 @@ static void ast_run(struct vga_console *c,const struct shell_session *s,
         else nlocal(c,rest,equal(arg,"remove"),cwd);
         return;
     }
+#ifndef NULLOS_77_TEST
+    if(equal(arg,"boot")){
+        if(s->uid){print_line(c,"Root required.");return;}
+        ast_boot11(c,rest);return;
+    }
+#endif
     if(equal(arg,"update")){
         if(s->uid){print_line(c,"Root required.");return;}
         if(equal(rest,"--index")){unsigned n;(void)catalog713(c,&n,true);return;}
@@ -216,7 +223,10 @@ static void ast_run(struct vga_console *c,const struct shell_session *s,
     if(equal(arg,"pkg")) {ast_pkg(c,s,rest);return;}
     if(*rest) {ast_reference(c,arg);return;}
     if(equal(arg,"version") || equal(arg,"--version")) {
-        print_line(c,"AST 2.0  |  NullOS 10.0  |  net 7.13  |  x86_64");
+        print_line(c,"AST 2.1  |  NullOS 11.0  |  net 7.13  |  x86_64");
+#if defined(NULLOS_BUILD_SERIAL) && NULLOS_BUILD_SERIAL
+        metric(c,"Kernel build: ",NULLOS_BUILD_SERIAL);
+#endif
     } else if(equal(arg,"info")) {
         ast_heading(c,"NullOS x86_64");
         if(cfg) {vga_write(c,"Host: ");print_line(c,cfg->hostname);}

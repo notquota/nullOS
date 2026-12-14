@@ -65,6 +65,8 @@ ld -m elf_x86_64 \
 
 echo "[ BUILD ] Native PIE + libnull.so"
 bash userspace/native/native.sh "$work"
+serial=${NULLOS_BUILD_SERIAL:-0}
+[[ "$serial" =~ ^(0|[1-9][0-9]{0,9})$ ]] && ((serial<=4294967295)) || exit 1
 objects=("$work/hello_blob.o" "$work/nread.blob.o" "$work/libnull.so.blob.o")
 
 
@@ -77,6 +79,7 @@ while IFS= read -r -d '' src; do
     obj="$work/${#objects[@]}.o"
 
     gcc \
+        "-DNULLOS_BUILD_SERIAL=${serial}u" \
         -std=c11 \
         -m64 \
         -Os \

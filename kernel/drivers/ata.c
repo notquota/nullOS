@@ -761,28 +761,11 @@ bool ata_read_sector(
 }
 
 
-/* Public sector write operation */
-
-bool ata_write_sector(
-    uint32_t lba,
-    const void *buffer
-)
+/* File writes remain confined to NullFS. The private boot writer below
+ * validates the inactive slot, release and handoff before invoking this. */
+static bool write_internal11(uint32_t lba,const void *buffer,bool flush)
 {
-    /*
-     * Prevent writes to the reserved
-     * bootloader and kernel regions.
-     */
-
-    if (
-        !buffer ||
-        lba < ATA_FS_START ||
-        !active.sectors ||
-        !begin(&active, lba, true)
-    ) {
-        return false;
-    }
-
-
+    if (!buffer || !active.sectors || !begin(&active,lba,true)) return false;
     const uint8_t *p = buffer;
 
 
@@ -809,6 +792,7 @@ bool ata_write_sector(
         return false;
 
 
+    if (!flush) return true;
     /* Flush drive write cache */
 
     outb(
@@ -824,3 +808,10 @@ bool ata_write_sector(
 
     return phase(&active, false);
 }
+
+bool ata_write_sector(uint32_t lba,const void *buffer)
+{
+    return lba>=ATA_FS_START && write_internal11(lba,buffer,true);
+}
+
+#include "slots11.inc"

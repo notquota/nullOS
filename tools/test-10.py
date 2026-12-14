@@ -51,6 +51,14 @@ def suite(w):
         if state!=b'W':break
         time.sleep(.02);state=server.serve(b'U STATE')
     assert state==b'R' and server.serve(b'U CHECK 11')==b'P'
+    iso=(w/'11/NullOS.iso').read_bytes()
+    pieces=[server.serve(b'U KERNEL 11 '+str(i).encode()) for i in range((len(iso)+65535)//65536)]
+    assert b''.join(pieces)==iso and max(map(len,pieces))==65536
+    with contextlib.redirect_stdout(io.StringIO()):
+        for q in [b'U KERNEL 10 0',b'U KERNEL 11 999',b'U KERNEL 11 -1']:
+            assert server.serve(q)==b''
+    print('PASS: pinned ISO chunks from Git, stale release and invalid ranges rejected',flush=True)
+    assert server.serve(b'U CHECK 11')==b'P'
     assert server.serve(b'U ISO 11')[0]<100
     assert server.serve(b'U CANCEL')==b'K' and not list(server.stage.iterdir())
     assert server.serve(b'U CHECK 11')==b'P'

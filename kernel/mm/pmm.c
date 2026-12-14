@@ -235,6 +235,24 @@ bool pmm_alloc_page(uint64_t *address)
     return false;
 }
 
+/* As with pmm_alloc_page, caller serializes PMM use. Only the low
+ * identity-mapped, managed region is eligible. Free one page at a time. */
+bool pmm_run11(unsigned count,uint64_t *address)
+{
+    if(!address || !initialized || !count || count>stats.free_pages) return false;
+    unsigned run=0;
+    for(uint64_t i=1;i<PMM_PAGE_COUNT;i++){
+        if(!bit_get(managed,i) || bit_get(allocated,i)){run=0;continue;}
+        if(++run!=count) continue;
+        uint64_t first=i+1-count;
+        for(uint64_t j=first;j<=i;j++) bit_set(allocated,j,true);
+        stats.free_pages-=count;stats.allocated_pages+=count;
+        *address=first*PMM_PAGE_SIZE;
+        return true;
+    }
+    return false;
+}
+
 bool pmm_free_page(uint64_t address)
 {
     if (

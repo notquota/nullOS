@@ -84,9 +84,26 @@ class Update10:
         self.reset()
         print('Verified host ISO staged:',dest,flush=True)
         return bytes([100])
+    def chunk11(self,serial,i):
+        repo,head=self.current()
+        require(repo.serial==serial and self.status()==b'R','release changed')
+        _,size,digest=repo.rows['system']
+        offset=i*65536
+        require(0<=offset<size<=24*1024*1024-1536,'bad block or ISO too large')
+        if getattr(self,'cached11',None)!=(repo,head,digest):
+            if head:
+                ref=head+':system.bin'
+                require(int(self.repo.git('cat-file','-s',ref))==size,'wrong Git ISO size')
+                data=self.repo.git('cat-file','blob',ref,cap=size)
+            else:data=repo.get('system')
+            require(len(data)==size and sha(data)==digest,'corrupt ISO')
+            self.image11=data;self.cached11=(repo,head,digest)
+        return self.image11[offset:offset+65536]
     def serve(self,q):
         if not q.startswith(b'U '):return self.repo.serve(q)
         try:
+            part=re.fullmatch(rb'U KERNEL ([0-9]{1,10}) ([0-9]{1,3})',q)
+            if part:return self.chunk11(int(part[1]),int(part[2]))
             if q==b'U START':return self.start()
             if q==b'U STATE':return self.status()
             if q==b'U SOURCE':

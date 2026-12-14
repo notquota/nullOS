@@ -46,10 +46,10 @@ void boot_main(
 
     line(1, "Starting kernel...");
 
-    void (*kernel_entry)(uint64_t, uint64_t) =
-        (void (*)(uint64_t, uint64_t))(uintptr_t)kernel;
+    void (*kernel_entry)(uint64_t, uint64_t, uint64_t, uint64_t) =
+        (void (*)(uint64_t, uint64_t, uint64_t, uint64_t))(uintptr_t)kernel;
 
-    kernel_entry(first_free, memory_limit);
+    kernel_entry(first_free, memory_limit, 0, 0);
 
     line(2, "Kernel returned.");
 }
