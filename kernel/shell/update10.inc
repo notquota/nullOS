@@ -321,7 +321,7 @@ static void update10(struct vga_console *c,const char *cwd,bool preview,bool log
         Boot11 b;
         if(!helper12 && !tx85.used && !up10.refresh && boot_info11(&b) &&
            b.revision[b.running]==up10.serial) return;
-        stage11(c);
+        stage11(c,true);
     }
     else if(tx85.used || up10.refresh)history12(c,up10.serial,"packages checked");
     if(!ok && !preview && up10.serial)history12(c,up10.serial,"update failed");

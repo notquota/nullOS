@@ -55,7 +55,7 @@ static bool wait89(struct vga_console *c,uint64_t id,bool tty)
     }
     print_line(c,"exec: task no longer present.");return false;
 }
-static void command89(struct vga_console *c,char *cwd,unsigned uid,bool probe,bool compat,char *args)
+static void execute142(struct vga_console *c,char *cwd,unsigned uid,bool probe,bool compat,char *args,bool detect)
 {
     if(uid){print_line(c,"Administrator required for native applications.");return;}
     unsigned len=length(args);
@@ -77,6 +77,8 @@ static void command89(struct vga_console *c,char *cwd,unsigned uid,bool probe,bo
         data=image;
     }
     struct info89 info;
+    if(detect && image && ancestor("/apps",path))
+        compat=linux813(data,n,0,0,&info);
     if(!(compat?linux813:native89)(data,n,0,0,&info)){
         print_line(c,compat?"NullCompat: expected relocation-free Linux x86-64 PIE.":"Unsupported NullOS ELF or unresolved import.");goto done;
     }
@@ -125,3 +127,8 @@ done:
     if(image) kvfree(image);
     if(input) kvfree(input);
 }
+
+static void command89(struct vga_console *c,char *cwd,unsigned uid,bool probe,bool compat,char *args){
+    execute142(c,cwd,uid,probe,compat,args,false);
+}
+#include "launch142.inc"

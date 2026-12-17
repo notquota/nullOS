@@ -1522,9 +1522,17 @@ bool commands_execute(
                   equal(line,"lx") || equal(line,"lxinfo"),argument);
         return true;
     }
+    if(equal(line,"python")){
+        launch142(console,cwd,session->uid,line,argument);return true;
+    }
     if(equal(line,"git") || equal(line,"gnano")){
         if(session->uid) print_line(console,"Root required.");
-        else if(equal(line,"git")) git_cmd9(console,cwd,argument);
+        else if(equal(line,"git")){
+            if(exists85("/apps/git/git")){
+                char cmd[SHELL_LINE_CAPACITY+32]="/apps/git/git ";
+                append85(cmd,argument);execute142(console,cwd,0,false,false,cmd,true);
+            }else git_cmd9(console,cwd,argument);
+        }
         else gnano9(console,cwd,session,cfg,argument,input);
         return true;
     }
@@ -1877,10 +1885,7 @@ bool commands_execute(
 
     } else {
 
-        print_line(
-            console,
-            "Unknown command. Use help."
-        );
+        launch142(console,cwd,session->uid,line,argument);
     }
 
     return true;

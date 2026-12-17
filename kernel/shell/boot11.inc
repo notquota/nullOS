@@ -32,7 +32,21 @@ static void display11(void *ctx,const char *phase,unsigned pct)
     }
     vga_progress10(ctx,detail,msg);
 }
-static void stage11(struct vga_console *c)
+static void restart142(struct vga_console *c,unsigned serial){
+    Boot11 info;
+    if(!boot_info11(&info) || info.running>1 || info.revision[info.running]>=serial ||
+       info.revision[info.running^1u]!=serial){
+        print_line(c,"Reboot skipped. Check ast boot status.");return;
+    }
+    print_line(c,"Verified new kernel. Rebooting...");
+    if(!ata_sync12()){print_line(c,"Disk flush failed. Reboot cancelled.");return;}
+    if(power12(true)){
+        uint64_t start=timer_ticks();
+        while(timer_ticks()-start<150)__asm__ volatile("hlt" ::: "memory");
+    }
+    print_line(c,"Automatic reboot unavailable. Reboot manually.");
+}
+static void stage11(struct vga_console *c,bool automatic)
 {
     uint32_t n;
     if(!nullfs_read_file(INDEX713,index713,CAT_MAX,&n)){
@@ -49,6 +63,7 @@ static void stage11(struct vga_console *c)
     vga_putc(c,'\n');
     tag10(c,!why,why?why:pending?"Verified inactive slot. Reboot to activate.":"Running ISO is current.");
     history12(c,be713(index713+4),why?"kernel stage failed":pending?"verified next boot":"running image current");
+    if(automatic && !why && pending)restart142(c,be713(index713+4));
     if(why) print_line(c,"No package rollback. Retry with ast boot stage.");
 }
 static void ast_boot11(struct vga_console *c,const char *command)
@@ -56,7 +71,7 @@ static void ast_boot11(struct vga_console *c,const char *command)
     if(!boot_vdi11()){
         print_line(c,"Legacy or optical boot. No slot writes. Boot the Chapter 11 VDI.");return;
     }
-    if(equal(command,"stage")){stage11(c);return;}
+    if(equal(command,"stage")){stage11(c,false);return;}
     if(*command && !equal(command,"status")){print_line(c,"Usage: ast boot [status|stage]");return;}
     Boot11 info;
     if(!boot_info11(&info)){tag10(c,false,"Boot disk marker or running header mismatch.");return;}

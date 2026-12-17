@@ -123,7 +123,12 @@ int main(void){
 #else
 void net_poll(void){}
 bool boot_vdi11(void){return false;}
-bool boot_info11(Boot11 *b){(void)b;return false;}
+static bool valid_slots,flush_ok;
+static unsigned resets,flushes;
+static Boot11 simulated;
+bool boot_info11(Boot11 *b){*b=simulated;return valid_slots;}
+bool ata_sync12(void){flushes++;return flush_ok;}
+bool power12(bool reboot){assert(reboot && flush_ok);resets++;return false;}
 const char *boot_stage11(const uint8_t *p,unsigned n,pull11 pull,progress11 show,void *ctx,bool *pending){
     (void)p;(void)n;(void)pull;(void)show;(void)ctx;(void)pending;abort();
 }
@@ -147,6 +152,13 @@ int main(int argc,char **argv){
     check(10,false,false,"Installed manual");
     assert(nsame("/apps/manual/readme","10",2) && draws>1);
     assert(exists85(HISTORY12) && exists85("/apps/gitmini") && !helper12);
+    char path142[104],cmd142[128],a142[]="-1 file.py",b142[]="-2 file.py";
+    assert(locate142("tool",path142)==1 && equal(path142,"/apps/gitmini/tool"));
+    assert(locate142("../tool",path142)==0);
+    assert(equal(python142("file.py",cmd142),"file.py") && equal(cmd142,"/apps/npy/python2 --file "));
+    assert(equal(python142(a142,cmd142),"file.py") && equal(cmd142,"/apps/npy/python1 --file "));
+    assert(equal(python142(b142,cmd142),"file.py") && equal(cmd142,"/apps/npy/python2 --file "));
+    assert(!python142("-3 file.py",cmd142));
     check(10,false,true,"index is current");
     assert(exists85(CACHE141 "Null-Any_name.141.bundle"));
     check(10,true,false,"Preview only.");
@@ -172,6 +184,13 @@ int main(int argc,char **argv){
     prune141();
     assert(!exists85(CACHE141 "Null-system-10.bundle"));
     assert(!exists85(CACHE141 "Null-Any_name.141.bundle"));
+    simulated=(Boot11){.running=0,.revision={15,16}};
+    restart142(&console,16);assert(!resets && !flushes);
+    valid_slots=true;
+    restart142(&console,15);restart142(&console,17);assert(!resets && !flushes);
+    restart142(&console,16);assert(!resets && flushes==1);
+    flush_ok=true;restart142(&console,16);assert(resets==1 && flushes==2);
+    puts("PASS: installed lookup, Python flags, reboot gate and failed disk flush");
     puts("PASS: 14.1 signed listing, filenames, cache, no-write repeat, ISO blocks and corruption");
     fclose(disk);
     puts("PASS: direct signed catalog, no-write login/plan, NPKG install + history, relay calls forbidden");
