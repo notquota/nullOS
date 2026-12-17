@@ -1,5 +1,6 @@
 #ifndef NULLOS_77_TEST
 #include "../drivers/https12.h"
+#include "../updates/feed141.inc"
 static bool helper12 __attribute__((section(".data")))=false;
 /* Map the existing signed-catalog client to release filenames. Pass only
  * legacy application requests (not update failures) to the old relay. */
@@ -26,7 +27,7 @@ static bool direct12(struct vga_console *c,const char *q,unsigned limit,unsigned
         copy_string(leaf+i,block?".blk":".bin");
     }
     if(progress){vga_write(c,"HTTPS: ");print_line(c,leaf);}
-    const char *e=https12_get(leaf,bytes713+4,limit,n);
+    const char *e=item141(leaf,bytes713+4,limit,n);
     if(!e)return true;
     print_line(c,origin12());
     if(tls_error12())metric(c,"TLS status: ",tls_error12());

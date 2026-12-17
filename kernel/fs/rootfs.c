@@ -31,6 +31,8 @@ bool rootfs_init(void)
         "/usr/share",
         "/var/cache",
         "/var/tmp",
+        "/kernel",
+        "/kernel/updates",
         "/apps"
     };
 

@@ -55,6 +55,10 @@ static bool signed713(const uint8_t *data,unsigned len)
         if(result.word[63-i]!=be713(encoded+4*i)) return false;
     return true;
 }
+bool feed_signature141(const uint8_t *data,unsigned n)
+{
+    return n>=264 && be713(data)==0x4e313431 && signed713(data,n-256);
+}
 static bool valid713(const uint8_t *r)
 {
     bool ended=false;

@@ -127,6 +127,15 @@ bool boot_info11(Boot11 *b){(void)b;return false;}
 const char *boot_stage11(const uint8_t *p,unsigned n,pull11 pull,progress11 show,void *ctx,bool *pending){
     (void)p;(void)n;(void)pull;(void)show;(void)ctx;(void)pending;abort();
 }
+bool pmm_run11(unsigned count,uint64_t *addr){
+    *addr=(uintptr_t)malloc(4096ull*count);return *addr!=0;
+}
+static unsigned freed141;
+bool pmm_free_page(uint64_t address){
+    if(!freed141++)free((void*)(uintptr_t)address);
+    if(freed141==f141.pages)freed141=0;
+    return true;
+}
 void set_port12(int);
 int main(int argc,char **argv){
     assert(argc==2);set_port12(atoi(argv[1]));
@@ -139,6 +148,31 @@ int main(int argc,char **argv){
     assert(nsame("/apps/manual/readme","10",2) && draws>1);
     assert(exists85(HISTORY12) && exists85("/apps/gitmini") && !helper12);
     check(10,false,true,"index is current");
+    assert(exists85(CACHE141 "Null-Any_name.141.bundle"));
+    check(10,true,false,"Preview only.");
+    clearLog();readonly12=true; update10(&console,"/root",false,false); readonly12=false;
+    assert(strstr(log713,"already current"));
+    unsigned n;
+    assert(!https12_get("index-bad",bytes713,MAP141,&n));
+    assert(!feed_signature141(bytes713,n));
+    assert(!name141("null-1.bundle") && !name141("Null-../x.bundle") && !name141("Null-1.bin"));
+    assert(nullfs_read_file(INDEX713,index713,CAT_MAX,&n));
+    unsigned size=842774;
+    for(unsigned off=0;off<size;off+=65536){
+        unsigned part=size-off>65536?65536:size-off;
+        assert(fetch11(&console,10,off/65536,bytes713,part));
+        if(off)assert(bytes713[0]==10);
+    }
+    assert(exists85(CACHE141 "Null-system-10.bundle"));
+    assert(!index141());
+    assert(!load141(0));
+    f141.data[f141.len]^=1;assert(!valid141(record141(0)));release141();
+    assert(!https12_get("next-index",f141.map,MAP141,&n));
+    assert(feed_signature141(f141.map,n));
+    prune141();
+    assert(!exists85(CACHE141 "Null-system-10.bundle"));
+    assert(!exists85(CACHE141 "Null-Any_name.141.bundle"));
+    puts("PASS: 14.1 signed listing, filenames, cache, no-write repeat, ISO blocks and corruption");
     fclose(disk);
     puts("PASS: direct signed catalog, no-write login/plan, NPKG install + history, relay calls forbidden");
 }

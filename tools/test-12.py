@@ -57,7 +57,12 @@ def suite(w,lib):
             for off in ([0,7] if name=='localhost' else [-1]):
                 run(w/'probe',str(srv.server_address[1]),str(off))
             if name=='localhost':
-                srv.artifacts={f.name.encode():f.read_bytes() for f in (w/'10/https').iterdir()}
+                import feed141
+                files=feed141.assemble(w/'10/https',{'manual':'Null-Any_name.141.bundle'})
+                srv.artifacts={k.encode():v for k,v in files.items()}
+                next_files=feed141.assemble(w/'11/https')
+                srv.artifacts[b'next-index']=next_files['index']
+                srv.artifacts[b'index-bad']=files['index'][:-1]+bytes([files['index'][-1]^1])
                 with (w/'direct.img').open('wb') as f:f.truncate(96*1024**2)
                 run(sys.executable,'tools/format-nullfs.py',w/'direct.img')
                 run('gcc','-Dcrypto_random_salt=unused_salt12','-c','kernel/security/crypto.c','-Os','-o',w/'crypto.o')

@@ -4,8 +4,7 @@ static unsigned size12 __attribute__((section(".data")))=0;
 static bool fetch11(void *ctx,unsigned serial,unsigned block,uint8_t *out,unsigned want)
 {
     if(!helper12){
-        const char *err=block?0:https12_start("system.bin",size12);
-        if(!err)err=https12_part(out,want);
+        const char *err=iso141(serial,block,out,want);
         if(err)print_line(ctx,err);
         return !err;
     }

@@ -1547,6 +1547,9 @@ bool commands_execute(
     if(ip_cmd(console,line,argument)) return true;
     if (equal(line,"ast")) {
         ast_run(console,session,cfg,argument,cwd);
+#ifndef NULLOS_77_TEST
+        release141();f141.len=0;
+#endif
         return true;
     }
     if (!*argument && (equal(line,"cat") || equal(line,"stat") ||

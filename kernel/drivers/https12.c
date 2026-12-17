@@ -157,7 +157,7 @@ static const char *begin12(const char *leaf,unsigned cap){
 }
 const char *https12_get(const char *leaf,uint8_t *out,unsigned cap,unsigned *size){
     *size=0;
-    bool index=same(leaf,"index.bin");
+    bool index=same(leaf,"index") || same(leaf,"index.bin");
     if(index)site12=0;
     const char *e=begin12(leaf,cap);
     if(e && index && sizeof hosts12/sizeof hosts12[0]>1 && !h12.connected){

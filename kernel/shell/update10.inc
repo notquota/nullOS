@@ -99,6 +99,10 @@ static bool plan10(void)
             const uint8_t *r=index713+at;
             const char *name=(const char *)r;
             if(equal(name,"system")) continue;
+#ifndef NULLOS_77_TEST
+            /* Raw files remain available to explicit package commands. */
+            if(!helper12 && !record141((at-8)/64)[85]){other++;continue;}
+#endif
             bool seen=false;
             for(unsigned i=0;i<tx85.count;i++) if(equal(name,tx85.nodes[i].now.name)) seen=true;
             if(seen) continue;
@@ -301,13 +305,25 @@ static void update10(struct vga_console *c,const char *cwd,bool preview,bool log
 #endif
         return;
     }
+#ifndef NULLOS_77_TEST
+    f141.preview=preview;
+    if(ok && !preview && !helper12 && up10.refresh)prune141();
+#endif
     ok=ok && plan10() && (preview || apply10());
+#ifndef NULLOS_77_TEST
+    release141();f141.preview=false;
+#endif
     finish10();tx85.progress=0;
     if(!ok) tag10(c,false,"Update stopped. Check messages above.");
     else if(preview) print_line(c,"Preview only. No packages or ISO written.");
 #ifndef NULLOS_77_TEST
-    else if(up10.mode=='V') stage11(c);
-    else history12(c,up10.serial,"packages checked");
+    else if(up10.mode=='V'){
+        Boot11 b;
+        if(!helper12 && !tx85.used && !up10.refresh && boot_info11(&b) &&
+           b.revision[b.running]==up10.serial) return;
+        stage11(c);
+    }
+    else if(tx85.used || up10.refresh)history12(c,up10.serial,"packages checked");
     if(!ok && !preview && up10.serial)history12(c,up10.serial,"update failed");
 #endif
 }
