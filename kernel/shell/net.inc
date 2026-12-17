@@ -506,7 +506,7 @@ static void qca_visit(
     );
 }
 
-#include "wifi.inc"
+#include "../drivers/wifi/ath10k/bmi.h"
 extern unsigned bmi_check(void);
 static void net_cmd(
     struct vga_console *c,
@@ -520,11 +520,8 @@ static void net_cmd(
         return;
     }
 
-    if(equal(arg,"wifi") && (equal(rest,"test") ||
-       (rest[0]=='h' && rest[1]=='o' && rest[2]=='s' && rest[3]=='t' &&
-        (!rest[4] || rest[4]==' ')))) {
+    if(equal(arg,"wifi") && equal(rest,"test")){
         if(uid){print_line(c,"Root required.");return;}
-        if(rest[0]=='h'){wifi_host(c,split(rest));return;}
         net_cmd(c,uid,"wifi","status");
         net_cmd(c,uid,"wifi","firmware");
         CeStats st;
@@ -767,6 +764,8 @@ static void net_cmd(
         };
 
         pci_walk(qca_visit, &scan);
+        print_line(c,"Radio diagnostics only. VirtualBox uses eth0, including over Wi-Fi.");
+        net_status(c);
 
         if (!scan.count)
             print_line(

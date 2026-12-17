@@ -21,9 +21,9 @@ static void ast_heading(struct vga_console *c,const char *title)
 struct ast_topic { const char *cmd,*usage,*description; };
 static const struct ast_topic ast_topics[] = {
     {"pci","pci","List PCI hardware devices."},
-    {"wifi","wifi [status|selftest|firmware|mmio|dma|test|host]","Identify possible PCI wireless devices."},
+    {"wifi","wifi [status|selftest|firmware|mmio|dma|test]","Identify possible PCI wireless devices."},
 
-    {"net","net [status|up|down|renew|test|reconnect|speed|stats|mmio|internet]","ip addr | ip route | ifconfig | arp -a | ping HOST"},
+    {"net","net [status|up|down|renew|test|reconnect|speed|check|stats|mmio|internet]","ip addr | ip route | ifconfig | arp -a | ping HOST"},
     {"internet","net internet","HTTP HEAD example.com | nslookup HOST | http HOST"},
     {"help", "help [COMMAND]", "List commands or show one topic."},
     {"version", "version", "Show this shell's AST release."},
@@ -36,13 +36,13 @@ static const struct ast_topic ast_topics[] = {
     {"verify","verify NAME","Verify a local NPKG against its signed catalog."},
     {"remove","remove NAME","Remove an unmodified NPKG and its receipt."},
     {"boot","boot [status|stage]","List VDI slots or retry a kernel update."},
-    {"update","update [--check|--plan|--index|--history|--rollback|--helper]","HTTPS by default. Rollback verifies a manual one-boot fallback."},
+    {"update","update [--check|--plan|--index|--history|--rollback]","Direct HTTPS. Rollback verifies a manual one-boot fallback."},
     {"deps","deps NAME","List repository revision and direct requirements."},
     {"installed","installed NAME","Read installed revision and requirements offline."},
-    {"upgrade","upgrade [NAME]","Upgrade named package or show system ISO staging details."},
+    {"upgrade","upgrade [NAME]","Upgrade a package or check the signed system release."},
     {"get","get NAME","Verify and cache a signed data package."},
     {"https","https","Verify direct HTTPS and signed index."},
-    {"sockets","net sockets | net parallel","Show active clients or test three at once."}
+    {"sockets","net sockets | net check","Show active clients or verify the signed feed."}
 };
 
 static void ast_reference(struct vga_console *c,const char *filter)
@@ -218,10 +218,6 @@ static void ast_run(struct vga_console *c,const struct shell_session *s,
 #ifndef NULLOS_77_TEST
         if(equal(rest,"--history")){history12(c,0,0);ast_boot11(c,"status");return;}
         if(equal(rest,"--rollback")){rollback12(c);return;}
-        if(equal(rest,"--helper")){
-            print_line(c,"Using legacy relay for this update only.");
-            helper12=true;update10(c,cwd,false,false);helper12=false;return;
-        }
 #endif
         if(*rest && !equal(rest,"--plan")){ast_reference(c,"update");return;}
         update10(c,cwd,*rest!=0,false);return;
@@ -237,9 +233,9 @@ static void ast_run(struct vga_console *c,const struct shell_session *s,
     if(equal(arg,"pkg")) {ast_pkg(c,s,rest);return;}
     if(*rest) {ast_reference(c,arg);return;}
     if(equal(arg,"version") || equal(arg,"--version")) {
-        print_line(c,"AST 3.0  |  NullOS 14.2  |  net 12  |  x86_64");
+        print_line(c,"AST 3.0  |  NullOS 14.4  |  net 12  |  x86_64");
 #if defined(NULLOS_BUILD_SERIAL) && NULLOS_BUILD_SERIAL
-        metric(c,"Kernel build: 14.2  |  release serial: ",NULLOS_BUILD_SERIAL);
+        metric(c,"Kernel build: 14.4  |  release serial: ",NULLOS_BUILD_SERIAL);
 #endif
     } else if(equal(arg,"info")) {
         ast_heading(c,"NullOS x86_64");

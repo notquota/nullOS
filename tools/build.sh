@@ -73,6 +73,13 @@ objects=("$work/hello_blob.o" "$work/nread.blob.o" "$work/libnull.so.blob.o")
 echo "[ BUILD ] Pinned BearSSL and X.509 trust roots"
 python3 -B tools/tls12.py "$work"
 python3 -B tools/roots12.py "$work"
+# The virtual NIC does not depend on optional physical WLAN diagnostics.
+qca=firmware/ath10k/QCA9377/hw1.0
+radio=()
+if [[ ! -s "$qca/firmware-6.bin" || ! -s "$qca/board-2.bin" ]]; then
+    radio=(-DNULLOS_NO_QCA_BLOBS)
+    echo "[ BUILD ] Ethernet enabled, optional QCA diagnostic blobs absent."
+fi
 # Compile all kernel C and assembly sources.
 
 while IFS= read -r -d '' src; do
@@ -83,7 +90,7 @@ while IFS= read -r -d '' src; do
 
     gcc \
         -I"$work/inc" -I"$work" \
-        "-DNULLOS_BUILD_SERIAL=${serial}u" \
+        "${radio[@]}" "-DNULLOS_BUILD_SERIAL=${serial}u" \
         -std=c11 \
         -m64 \
         -Os \

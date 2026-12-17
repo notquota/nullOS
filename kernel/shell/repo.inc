@@ -1,9 +1,6 @@
-/* The VirtualBox relay is a transport, not the signing authority.
- * No commands from the relay or package payload are ever executed. */
+/* Only direct HTTPS in the bootable kernel. */
 #include "../security/release.h"
 #define INDEX713 "/var/lib/ast-index"
-#define HOST713 0x0a000202u
-#define PORT713 4713
 static uint8_t index713[CAT_MAX] __attribute__((section(".data")))={0};
 static uint8_t bytes713[ITEM_MAX+4] __attribute__((section(".data")))={0};
 
@@ -16,69 +13,14 @@ static bool fail713(struct vga_console *c,const char *why)
 static bool fetch713(struct vga_console *c,const char *request,unsigned limit,
                      unsigned *size,bool progress)
 {
-#ifndef NULLOS_77_TEST
-    if(!helper12 && (equal(request,"INDEX\n") || request[0]=='B' ||
-       (request[0]=='G' && request[1]=='E' && request[2]=='T' && request[3]==' ')))
-        return direct12(c,request,limit,size,progress);
+#ifdef NULLOS_77_TEST
+    /* Legacy transaction tests supply a local, disk-backed fixture. */
+    extern bool fixture144(const char *,uint8_t *,unsigned,unsigned *);
+    (void)progress;
+    return fixture144(request,bytes713,limit,size) || fail713(c,"Fixture read failed.");
+#else
+    return direct12(c,request,limit,size,progress);
 #endif
-    if(socket_count()) return fail713(c,"TCP clients busy.");
-    const char *err=socket_start(0,HOST713,PORT713,(const uint8_t *)request,
-                                  length(request),bytes713,limit+4);
-    if(err) return fail713(c,err);
-    unsigned received=0,next=25;
-    if(progress) print_line(c,"Download: 0%");
-    for(;;){
-        socket_pump();
-        bool done=socket_done(0,&received,&err);
-        if(received>=4 && progress){
-            unsigned total=be713(bytes713);
-            if(!total || total>limit){err="Relay refused request or invalid length.";break;}
-            while(next<100 && (received-4)*100>=total*next){
-                number(c,next);print_line(c,"%");next+=25;
-            }
-        }
-        if(done) break;
-#ifndef NULLOS_77_TEST
-        __asm__ volatile("hlt" ::: "memory");
-#endif
-    }
-    socket_close(0);
-    if(err) return fail713(c,err);
-    if(received<=4 || received-4!=be713(bytes713))
-        return fail713(c,"Relay denied request or incomplete response. Check host log.");
-    *size=received-4;
-    return true;
-}
-static void parallel713(struct vga_console *c)
-{
-    if(socket_count()){fail713(c,"TCP clients busy.");return;}
-    uint8_t buf[INET_CLIENTS][8];
-    unsigned open=0;
-    const char *why=0;
-    for(;open<INET_CLIENTS;open++){
-        why=socket_start(open,HOST713,PORT713,(const uint8_t *)"PING\n",5,buf[open],8);
-        if(why) break;
-    }
-    while(!why){
-        socket_pump();
-        unsigned done=0;
-        for(unsigned i=0;i<open;i++){
-            unsigned n;
-            if(!socket_done(i,&n,&why)) continue;
-            if(why) break;
-            if(n!=8 || be713(buf[i])!=4 || be713(buf[i]+4)!=0x504f4e47){
-                why="Invalid relay reply.";break;
-            }
-            ++done;
-        }
-        if(why || done==open) break;
-#ifndef NULLOS_77_TEST
-        __asm__ volatile("hlt" ::: "memory");
-#endif
-    }
-    while(open) socket_close(--open);
-    if(why) fail713(c,why);
-    else print_line(c,"3/3 TCP clients received PONG.");
 }
 static bool store713(struct vga_console *c,const char *path,const void *data,unsigned size)
 {
@@ -136,10 +78,7 @@ static void package713(struct vga_console *c,const char *name,bool install,bool 
         vga_write(c,item);vga_write(c,"  v");number(c,be713(row+24));
         metric(c,"  index object bytes: ",be713(row+28));
         if(iso){
-            print_line(c,"Verified catalog entry. Host staging arguments:");
-            vga_write(c,"stage ");number(c,be713(index713+4));vga_putc(c,' ');
-            for(unsigned j=0;j<32;j++) net_hex(c,row[32+j],2);
-            print_line(c,"\nUse the same source on the host. No disk changed by staging.");
+            print_line(c,"Verified system ISO. Run ast update --plan, then ast update on a VDI.");
             return;
         }
         if(search) continue;
@@ -202,18 +141,17 @@ static bool repo713(struct vga_console *c,unsigned uid,char *cmd,char *args)
         args=split(args);
     }else if(net){
         if(equal(args,"sockets")){metric(c,"TCP clients in use (max 3): ",socket_count());return true;}
-        if(!equal(args,"parallel")) return false;
+        if(!equal(args,"check") && !equal(args,"parallel")) return false;
     }else if(!equal(cmd,"update") && !equal(cmd,"upgrade") &&
              !equal(cmd,"get") && !equal(cmd,"https")) return false;
     if(uid){fail713(c,"Root required.");return true;}
     unsigned n;
-    if(net) parallel713(c);
-    else if(pkg || equal(cmd,"get")) package713(c,args,install,search,false);
-    else if(*args) fail713(c,"Unexpected arguments.");
+    if(pkg || equal(cmd,"get")) package713(c,args,install,search,false);
+    else if(*args && !net) fail713(c,"Unexpected arguments.");
     else if(equal(cmd,"update")) (void)catalog713(c,&n,true);
     else if(equal(cmd,"upgrade")) package713(c,"system",false,false,true);
 #ifndef NULLOS_77_TEST
-    else if(equal(cmd,"https")){
+    else if(net || equal(cmd,"https")){
         if(fetch713(c,"INDEX\n",CAT_MAX,&n,false)){
             if(catalog_ok(bytes713+4,n)){
                 print_line(c,"TLS 1.2, hostname and catalog signature verified.");
@@ -222,10 +160,5 @@ static bool repo713(struct vga_console *c,unsigned uid,char *cmd,char *args)
         }
     }
 #endif
-    else if(fetch713(c,"TLS\n",3,&n,false)){
-        if(n==3 && crypto_equal(bytes713+4,(const uint8_t *)"TLS",3))
-            print_line(c,"Host reports TLS certificate and hostname verified.");
-        else fail713(c,"Invalid relay response.");
-    }
     return true;
 }

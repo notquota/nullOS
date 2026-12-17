@@ -16,7 +16,11 @@ class Peer(socketserver.StreamRequestHandler):
                     if len(q)>8192:return
                 name=q.split()[1].split(b'/')[-1]
                 if self.server.artifacts:
-                    data=self.server.artifacts[name]
+                    # A private fixture control exercises the failure path without a relay.
+                    if name==b'fail-index':
+                        self.server.artifacts[b'index']=self.server.artifacts[b'index-bad']
+                        data=b'OK'
+                    else:data=self.server.artifacts[name]
                     s.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n'%len(data)+data)
                     return
                 raw=bytes(range(256))*512+b'\0\1\2'
@@ -57,8 +61,14 @@ def suite(w,lib):
             for off in ([0,7] if name=='localhost' else [-1]):
                 run(w/'probe',str(srv.server_address[1]),str(off))
             if name=='localhost':
-                import feed141
-                files=feed141.assemble(w/'10/https',{'manual':'Null-Any_name.141.bundle'})
+                import feed141,publish144
+                root=w/'direct-release'
+                root.mkdir()
+                iso=root/'NullOS.iso'
+                iso.write_bytes((w/'10/NullOS.iso').read_bytes())
+                directory=publish144.publish(10,iso,[w/'10/gitmini.npkg',w/'10/manual.npkg'])
+                assert not list(root.glob('*.py'))
+                files=feed141.assemble(directory,{'manual':'Null-Any_name.141.bundle'})
                 srv.artifacts={k.encode():v for k,v in files.items()}
                 next_files=feed141.assemble(w/'11/https')
                 srv.artifacts[b'next-index']=next_files['index']

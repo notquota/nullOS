@@ -217,7 +217,8 @@ static bool private_file(const char *path)
 
 static bool protected_file(const char *path)
 {
-    return private_file(path) ||
+    return private_file(path) || equal(path,"/packages") ||
+           (length(path)>=10 && crypto_equal((const uint8_t*)path,(const uint8_t*)"/packages/",10)) ||
            equal(path, "/etc/os-release");
 }
 
@@ -250,6 +251,7 @@ static bool reserved_dir(const char *path)
         "/usr/share",
         "/var/cache",
         "/var/tmp",
+        "/packages",
         "/apps"
     };
 
@@ -1090,7 +1092,7 @@ static bool tools(
 
             print_line(
                 c,
-                "Package installation and execution not implemented."
+                "Use pkg sync, then pkg run NAME.npkg [--entry MEMBER] [ARGS]."
             );
 
         } else {
@@ -1491,7 +1493,9 @@ usage:
 #include "ast.inc"
 #include "editor8.inc"
 #include "native89.inc"
-#include "host9.inc"
+#include "packages143.inc"
+#include "formats143.inc"
+#include "git144.inc"
 
 bool commands_execute(
     struct vga_console *console,
@@ -1517,6 +1521,22 @@ bool commands_execute(
     char *argument = split(line);
     if (equal(line,"logout") && !*argument) return false;
     if (session->must_change) {print_line(console,"Change administrator password first.");return true;}
+    if(equal(line,"format")){
+        if(session->uid)print_line(console,"Administrator required.");
+        else format143(console,cwd,argument);
+        return true;
+    }
+    if(ext143(line) || (equal(line,"pkg") && (equal(argument,"sync") || equal(argument,"run") ||
+       (length(argument)>3 && space(argument[3]) && argument[0]=='r' && argument[1]=='u' && argument[2]=='n')))){
+        if(session->uid)print_line(console,"Administrator required.");
+        else if(!equal(line,"pkg"))package143(console,cwd,line,argument);
+        else if(equal(argument,"sync"))print_line(console,sync143(console)?"Verified /packages.":"Check ast verify pkgstore and disk space.");
+        else{
+            char *file=split(argument),*args=split(file);
+            package143(console,cwd,file,args);
+        }
+        return true;
+    }
     if(equal(line,"exec") || equal(line,"elfinfo") || equal(line,"lx") || equal(line,"lxinfo")){
         command89(console,cwd,session->uid,equal(line,"elfinfo") || equal(line,"lxinfo"),
                   equal(line,"lx") || equal(line,"lxinfo"),argument);
@@ -1525,18 +1545,17 @@ bool commands_execute(
     if(equal(line,"python")){
         launch142(console,cwd,session->uid,line,argument);return true;
     }
-    if(equal(line,"git") || equal(line,"gnano")){
+    if(equal(line,"git")){
         if(session->uid) print_line(console,"Root required.");
-        else if(equal(line,"git")){
+        else{
             if(exists85("/apps/git/git")){
                 char cmd[SHELL_LINE_CAPACITY+32]="/apps/git/git ";
                 append85(cmd,argument);execute142(console,cwd,0,false,false,cmd,true);
             }else git_cmd9(console,cwd,argument);
         }
-        else gnano9(console,cwd,session,cfg,argument,input);
         return true;
     }
-    if(equal(line,"nano") || equal(line,"nulledit")){
+    if(equal(line,"nano") || equal(line,"gnano") || equal(line,"nulledit")){
         editor8(console,cwd,session,cfg,argument);
         return true;
     }

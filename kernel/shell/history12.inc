@@ -16,7 +16,7 @@ static void history12(struct vga_console *c,unsigned serial,const char *result)
         return;
     }
     char entry[96]="Release ";
-    str85(entry+length(entry),serial);append85(entry,helper12?" (relay) ":" (HTTPS) ");
+    str85(entry+length(entry),serial);append85(entry," (HTTPS) ");
     append85(entry,result);append85(entry,"\n");
     unsigned skip=0,len=length(entry);
     while(n-skip+len>sizeof data){

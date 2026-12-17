@@ -33,6 +33,7 @@ bool rootfs_init(void)
         "/var/tmp",
         "/kernel",
         "/kernel/updates",
+        "/packages",
         "/apps"
     };
 

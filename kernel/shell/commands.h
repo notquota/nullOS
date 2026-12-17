@@ -35,6 +35,7 @@ bool login_check(struct shell_session *, const char *, const char *);
 bool auth_event(const char *,unsigned,unsigned);
 bool switch_session(struct vga_console *,struct shell_session *,char *,const char *,shell_input_fn);
 
+void packages143_login(struct vga_console *);
 void ast_login10(struct vga_console *);
 bool commands_execute(
     struct vga_console *console,

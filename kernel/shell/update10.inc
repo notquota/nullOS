@@ -18,6 +18,7 @@ static void tag10(struct vga_console *c,bool ok,const char *msg)
 #endif
 #include "history12.inc"
 #include "boot11.inc"
+#ifdef NULLOS_77_TEST
 static bool rpc10(const char *op,uint8_t *code)
 {
     char q[40]="U ";unsigned n;
@@ -29,6 +30,7 @@ static bool rpc10(const char *op,uint8_t *code)
     if(!fetch713(tx85.c,q,1,&n,false) || n!=1) return false;
     *code=bytes713[4];return true;
 }
+#endif
 #define TEMP10 "/var/lib/.ast-next"
 #define BACK10 "/var/lib/.ast-last"
 static bool connect10(void)
@@ -36,12 +38,10 @@ static bool connect10(void)
     struct vga_console *c=tx85.c;
     if(exists85(TEMP10) || exists85(BACK10))
         return bad85("Index recovery needed: inspect /var/lib/.ast-next and .ast-last.");
-    unsigned n;uint8_t code;
-#ifndef NULLOS_77_TEST
-    if(helper12)
-#endif
-    {
-    if(!fetch713(c,"U SOURCE\n",160,&n,false)) return bad85("Start the Chapter 10 release helper.");
+    unsigned n;
+#ifdef NULLOS_77_TEST
+    uint8_t code;
+    if(!fetch713(c,"U SOURCE\n",160,&n,false)) return bad85("Missing simulated source.");
     for(unsigned i=0;i<n;i++){
         uint8_t ch=bytes713[4+i];
         up10.source[i]=ch>=32 && ch<=126 && ch!=39?(char)ch:'?';
@@ -51,20 +51,14 @@ static bool connect10(void)
     if(!rpc10("START",&code)) return false;
     for(unsigned i=0;code=='W';i++){
         if(i>=(up10.login?15u:600u)) return bad85("Refresh pending. Retry ast update later.");
-#ifndef NULLOS_77_TEST
-        uint64_t start=timer_ticks();
-        while(timer_ticks()-start<10){net_poll();__asm__ volatile("hlt" ::: "memory");}
-#endif
         if(!rpc10("STATE",&code)) return false;
     }
     if(code!='R') return bad85("Fetch failed. Keeping the previous release.");
-    }
+#endif
     if(!fetch713(c,"INDEX\n",CAT_MAX,&n,false)) return false;
 #ifndef NULLOS_77_TEST
-    if(!helper12){
-        copy_string(up10.source,origin12());
-        vga_write(c,"HTTPS: ");print_line(c,up10.source);
-    }
+    copy_string(up10.source,origin12());
+    vga_write(c,"HTTPS: ");print_line(c,up10.source);
 #endif
     const uint8_t *p=bytes713+4;
     if(!catalog_ok(p,n)) return bad85("Catalog signature rejected.");
@@ -101,7 +95,7 @@ static bool plan10(void)
             if(equal(name,"system")) continue;
 #ifndef NULLOS_77_TEST
             /* Raw files remain available to explicit package commands. */
-            if(!helper12 && !record141((at-8)/64)[85]){other++;continue;}
+            if(!record141((at-8)/64)[85]){other++;continue;}
 #endif
             bool seen=false;
             for(unsigned i=0;i<tx85.count;i++) if(equal(name,tx85.nodes[i].now.name)) seen=true;
@@ -133,16 +127,18 @@ static bool plan10(void)
 #ifndef NULLOS_77_TEST
         if(boot_vdi11()){
             up10.mode='V';
-        }else if(!helper12){
+        }else{
+            up10.mode='O';
             print_line(c,"Optical boot: package updates only. Boot the VDI for kernel staging.");
-        }else
-#endif
+        }
+#else
         {
         uint8_t code;
         if(!rpc10("CHECK",&code)) return false;
         if(code!='S' && code!='P' && code!='C') return bad85("Host ISO plan mismatch.");
         up10.mode=code;
         }
+#endif
     }
     metric(c,"Release: ",up10.serial);
     if(other) metric(c,"Legacy or raw items left unmanaged: ",other);
@@ -162,7 +158,9 @@ static bool plan10(void)
     }
     if(up10.refresh) print_line(c,"  INDEX   " INDEX713);
     if(up10.mode=='V') print_line(c,"  CHECK   system.bin -> inactive VDI slot if changed");
+#ifdef NULLOS_77_TEST
     if(up10.mode=='P') print_line(c,"  STAGE   system.bin -> NullOS-staged/ (host ISO)");
+#endif
     return true;
 }
 static void draw10(void)
@@ -179,12 +177,16 @@ static void draw10(void)
     if(up10.total){
         str85(pull+length(pull),up10.pct);append85(pull,"%");
     }else append85(pull,"no payload");
-    if(up10.mode=='P'){
+    if(up10.mode=='V') copy_string(image,"VDI - kernel check after package commit");
+    else if(up10.mode=='O') copy_string(image,"Optical boot - packages only");
+#ifdef NULLOS_77_TEST
+    else if(up10.mode=='P'){
         copy_string(image,"Updating ISO (host staging) - ");
         str85(image+length(image),up10.iso);append85(image,"% done");
-    }else if(up10.mode=='V') copy_string(image,"VDI - kernel check after package commit");
+    }
     else if(up10.mode=='C') copy_string(image,"ISO - unchanged on host");
     else if(up10.mode=='S') copy_string(image,"ISO - already staged on host");
+#endif
     else copy_string(image,up10.login?"ISO - not part of login":"ISO - not in catalog");
     vga_progress10(tx85.c,pull,image);
 }
@@ -198,11 +200,13 @@ static bool advance10(unsigned bytes)
     if(bytes>up10.total-up10.received) return false;
     up10.received+=bytes;
     if(up10.total) up10.pct=(unsigned)((uint64_t)up10.received*100/up10.total);
+#ifdef NULLOS_77_TEST
     if(up10.mode=='P' && up10.iso<100){
         uint8_t p;
         if(!rpc10("ISO",&p) || p>100 || p<old) return false;
         up10.iso=p;
     }
+#endif
     if(up10.pct!=last || up10.iso!=old) draw10();
     return true;
 }
@@ -242,8 +246,10 @@ static bool apply10(void)
     for(unsigned i=0;i<tx85.used;i++)
         if(!stage85(&tx85.nodes[tx85.order[i]])) goto abort;
     if(up10.received!=up10.total) goto abort;
+#ifdef NULLOS_77_TEST
     for(unsigned i=0;up10.mode=='P' && up10.iso<100;i++)
         if(i>=520 || !advance10(0)) goto abort;
+#endif
     finish10();
     unsigned n;
     if(!fetch713(c,"INDEX\n",CAT_MAX,&n,false) || n!=tx85.indexlen ||
@@ -272,18 +278,22 @@ static bool apply10(void)
         append85(msg,x->now.name);append85(msg," v");str85(msg+length(msg),x->now.version);
         tag10(c,true,msg);
     }
+#ifdef NULLOS_77_TEST
     if(up10.mode=='P') tag10(c,true,"ISO verified and staged on host. Running image unchanged.");
     if(up10.mode=='S') tag10(c,true,"Host ISO already staged.");
     if(up10.mode=='C') tag10(c,true,"Host ISO unchanged.");
+#endif
     if(!clean) print_line(c,"[ WARN ] Update live. Previous staging files need cleanup.");
     metric(c,"Application files written: ",up10.files);
     return true;
 abort:
     finish10();
+#ifdef NULLOS_77_TEST
     if(up10.mode=='P'){
         if(up10.iso!=100){uint8_t code;(void)rpc10("CANCEL",&code);}
         else print_line(c,"[ WARN ] The verified host ISO remains staged; it was not activated.");
     }
+#endif
     return undo85();
 }
 static void update10(struct vga_console *c,const char *cwd,bool preview,bool login)
@@ -307,7 +317,7 @@ static void update10(struct vga_console *c,const char *cwd,bool preview,bool log
     }
 #ifndef NULLOS_77_TEST
     f141.preview=preview;
-    if(ok && !preview && !helper12 && up10.refresh)prune141();
+    if(ok && !preview && up10.refresh)prune141();
 #endif
     ok=ok && plan10() && (preview || apply10());
 #ifndef NULLOS_77_TEST
@@ -319,7 +329,7 @@ static void update10(struct vga_console *c,const char *cwd,bool preview,bool log
 #ifndef NULLOS_77_TEST
     else if(up10.mode=='V'){
         Boot11 b;
-        if(!helper12 && !tx85.used && !up10.refresh && boot_info11(&b) &&
+        if(!tx85.used && !up10.refresh && boot_info11(&b) &&
            b.revision[b.running]==up10.serial) return;
         stage11(c,true);
     }

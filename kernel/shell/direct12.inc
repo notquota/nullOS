@@ -1,9 +1,7 @@
 #ifndef NULLOS_77_TEST
 #include "../drivers/https12.h"
 #include "../updates/feed141.inc"
-static bool helper12 __attribute__((section(".data")))=false;
-/* Map the existing signed-catalog client to release filenames. Pass only
- * legacy application requests (not update failures) to the old relay. */
+/* Resolve only release operations in the signed HTTPS feed. */
 static bool direct12(struct vga_console *c,const char *q,unsigned limit,unsigned *n,bool progress)
 {
     char leaf[65]={0};

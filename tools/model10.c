@@ -10,7 +10,13 @@
 #include "kernel/fs/rootfs.h"
 static FILE *disk;
 static bool readonly12;
-uint32_t ata_sector_count(void){return 96*2048;}
+uint32_t ata_sector_count(void){return
+#ifdef TEST143
+    160*2048;
+#else
+    96*2048;
+#endif
+}
 bool ata_read_sector(uint32_t lba,void *out){
     assert(lba>=ATA_FS_START && lba<ata_sector_count());
     return !fseek(disk,lba*512L,SEEK_SET) && fread(out,512,1,disk)==1;
@@ -39,7 +45,7 @@ const char *socket_start(unsigned slot,IP ip,uint16_t port,const uint8_t *q,
 #ifdef DIRECT12
     abort(); /* No relay allowed during the HTTPS integration test. */
 #endif
-    assert(!busy && !slot && ip==HOST713 && port==PORT713);
+    assert(!busy && !slot && ip==0 && port==0);
     extern unsigned current,raw85,rle85;
     assert(n && n<60 && q[n-1]=='\n');
     busy=1;
@@ -66,6 +72,17 @@ const char *socket_start(unsigned slot,IP ip,uint16_t port,const uint8_t *q,
     }
     return 0;
 }
+#ifdef NULLOS_77_TEST
+bool fixture144(const char *request,uint8_t *buf,unsigned limit,unsigned *size){
+    unsigned got;
+    const char *err=socket_start(0,0,0,(const uint8_t*)request,length(request),buf,limit+4);
+    if(err)return false;
+    bool ok=socket_done(0,&got,&err) && !err && got>=5 && got-4==be713(buf);
+    socket_close(0);
+    if(ok)*size=got-4;
+    return ok;
+}
+#endif
 unsigned current=8,raw85,rle85;
 static void clearLog(void){pos=0;log713[0]=0;}
 static struct vga_console console;
@@ -86,7 +103,9 @@ static void check(unsigned serial,bool dry,bool login,const char *want){
     if(strstr(log713,"[FAILED]"))assert(!strstr(log713,"[  OK  ]"));
     assert(!busy);
 }
-#ifndef DIRECT12
+#ifdef TEST143
+#include "checks143.inc"
+#elif !defined(DIRECT12)
 int main(void){
     disk=fopen("scratch.img","r+b");assert(disk);
     assert(nullfs_mount() && nullfs_directory_init());nf_load();assert(rootfs_init());
@@ -151,7 +170,20 @@ int main(int argc,char **argv){
     assert(!exists85(INDEX713) && !exists85("/apps/manual"));
     check(10,false,false,"Installed manual");
     assert(nsame("/apps/manual/readme","10",2) && draws>1);
-    assert(exists85(HISTORY12) && exists85("/apps/gitmini") && !helper12);
+    assert(exists85(HISTORY12) && exists85("/apps/gitmini"));
+    assert(exists85("/apps/gitrefs/HEAD"));
+    clearLog();readonly12=true;
+    gitView144(&console,"HEAD",true);
+    assert(strstr(log713,"Signed release snapshot: 10"));
+    gitView144(&console,"files",false);
+    assert(strstr(log713,"manual.bin") && strstr(log713,"system.bin"));
+    gitView144(&console,"log",false);
+    assert(strstr(log713,"NullOS release 10"));
+    gitFetch144(&console,"/root");
+    assert(strstr(log713,"Fetched release snapshot 10"));
+    assert(repo713(&console,0,"net","check"));
+    assert(strstr(log713,"hostname and catalog signature verified"));
+    readonly12=false;
     char path142[104],cmd142[128],a142[]="-1 file.py",b142[]="-2 file.py";
     assert(locate142("tool",path142)==1 && equal(path142,"/apps/gitmini/tool"));
     assert(locate142("../tool",path142)==0);
@@ -184,6 +216,17 @@ int main(int argc,char **argv){
     prune141();
     assert(!exists85(CACHE141 "Null-system-10.bundle"));
     assert(!exists85(CACHE141 "Null-Any_name.141.bundle"));
+    assert(!https12_get("fail-index",bytes713,MAP141,&n));
+    check(10,true,false,"Rejected update listing signature.");
+    readonly12=true;
+    clearLog();
+    gitFetch144(&console,"/root");
+    assert(strstr(log713,"Rejected update listing signature."));
+    gitView144(&console,"HEAD",true);
+    assert(strstr(log713,"Signed release snapshot: 10"));
+    assert(nsame("/apps/manual/readme","10",2));
+    readonly12=false;
+    puts("PASS: HTTPS-only feed, offline Git snapshot, rejected index retains local state");
     simulated=(Boot11){.running=0,.revision={15,16}};
     restart142(&console,16);assert(!resets && !flushes);
     valid_slots=true;

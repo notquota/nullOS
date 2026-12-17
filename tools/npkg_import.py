@@ -50,11 +50,13 @@ def select(src,members):
     wanted={clean(x) for x in members}
     need(len(wanted)==len(members) and 1<=len(wanted)<=16,'choose 1..16 distinct files')
     raw=npkg.read2(src,CAP)
-    arch=src.suffix!='.deb'
+    arch=any(src.name.endswith('.pkg.tar'+x) for x in EXT)
     if arch:
-        need(any(src.name.endswith('.pkg.tar'+x) for x in EXT),'expected .deb or .pkg.tar[.gz/.xz/.bz2/.zst]')
         payload,ext=raw,src.name.rsplit('.pkg.tar',1)[1]
-    else: payload,ext=deb(raw)
+    elif src.suffix=='.deb': payload,ext=deb(raw)
+    else:
+        need(any(src.name.endswith('.tar'+x) for x in EXT),'expected a Debian or tar package')
+        payload,ext=raw,src.name.rsplit('.tar',1)[1]
     files={};seen=set();total=0;metadata=False
     with tarfile.open(fileobj=io.BytesIO(expand(payload,ext)),mode='r:') as tar:
         for index,entry in enumerate(tar):

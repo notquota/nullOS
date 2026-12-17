@@ -3,16 +3,9 @@
 static unsigned size12 __attribute__((section(".data")))=0;
 static bool fetch11(void *ctx,unsigned serial,unsigned block,uint8_t *out,unsigned want)
 {
-    if(!helper12){
-        const char *err=iso141(serial,block,out,want);
-        if(err)print_line(ctx,err);
-        return !err;
-    }
-    char q[48]="U KERNEL ";unsigned got;
-    str85(q+length(q),serial);append85(q," ");str85(q+length(q),block);append85(q,"\n");
-    if(!fetch713(ctx,q,want,&got,false) || got!=want) return false;
-    for(unsigned i=0;i<got;i++) out[i]=bytes713[4+i];
-    return true;
+    const char *err=iso141(serial,block,out,want);
+    if(err)print_line(ctx,err);
+    return !err;
 }
 static void display11(void *ctx,const char *phase,unsigned pct)
 {

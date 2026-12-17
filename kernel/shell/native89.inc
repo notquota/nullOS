@@ -55,7 +55,7 @@ static bool wait89(struct vga_console *c,uint64_t id,bool tty)
     }
     print_line(c,"exec: task no longer present.");return false;
 }
-static void execute142(struct vga_console *c,char *cwd,unsigned uid,bool probe,bool compat,char *args,bool detect)
+static void exec143(struct vga_console *c,char *cwd,unsigned uid,bool probe,bool compat,char *args,bool detect,const void *packed,unsigned packedSize)
 {
     if(uid){print_line(c,"Administrator required for native applications.");return;}
     unsigned len=length(args);
@@ -69,7 +69,8 @@ static void execute142(struct vga_console *c,char *cwd,unsigned uid,bool probe,b
     void *image=0,*input=0;
     const void *data=_binary_nread_start;
     unsigned n=(unsigned)((uintptr_t)_binary_nread_end-(uintptr_t)_binary_nread_start);
-    if(compat || !equal(args,"nread")){
+    if(packed){data=packed;n=packedSize;}
+    else if(compat || !equal(args,"nread")){
         if(!resolve_path(cwd,args,path) || (compat && !ancestor("/apps",path)) || !appFile89(c,path) ||
            !(image=read89(path,512*1024,&n))){
             print_line(c,compat?"lx: use a verified /apps/PACKAGE/APP (max 512 KiB).":"Use nread, /bin/APP or a verified /apps/PACKAGE/APP (max 512 KiB).");return;
@@ -77,7 +78,7 @@ static void execute142(struct vga_console *c,char *cwd,unsigned uid,bool probe,b
         data=image;
     }
     struct info89 info;
-    if(detect && image && ancestor("/apps",path))
+    if(detect && (packed || (image && ancestor("/apps",path))))
         compat=linux813(data,n,0,0,&info);
     if(!(compat?linux813:native89)(data,n,0,0,&info)){
         print_line(c,compat?"NullCompat: expected relocation-free Linux x86-64 PIE.":"Unsupported NullOS ELF or unresolved import.");goto done;
@@ -128,6 +129,9 @@ done:
     if(input) kvfree(input);
 }
 
+static void execute142(struct vga_console *c,char *cwd,unsigned uid,bool probe,bool compat,char *args,bool detect){
+    exec143(c,cwd,uid,probe,compat,args,detect,0,0);
+}
 static void command89(struct vga_console *c,char *cwd,unsigned uid,bool probe,bool compat,char *args){
     execute142(c,cwd,uid,probe,compat,args,false);
 }

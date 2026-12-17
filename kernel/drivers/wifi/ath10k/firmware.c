@@ -14,13 +14,17 @@ __asm__(
     ".balign 4\n"
 
     "qfw_start:\n"
+#ifndef NULLOS_NO_QCA_BLOBS
     ".incbin \"" DIR "firmware-6.bin\"\n"
+#endif
     "qfw_end:\n"
 
     ".balign 4\n"
 
     "qbd_start:\n"
+#ifndef NULLOS_NO_QCA_BLOBS
     ".incbin \"" DIR "board-2.bin\"\n"
+#endif
     "qbd_end:\n"
 
     ".popsection\n"
@@ -368,6 +372,7 @@ const char *ath9377_load(
         (uintptr_t)qbd_start
     };
 
+    if(!firmware.n || !boards.n)return "Optional QCA9377 diagnostic blobs unavailable.";
     const char *error = parse(
         firmware,
         boards,
