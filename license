@@ -1,21 +1,149 @@
-MIT License
+NullOS Software License
 
-Copyright (c) 2026 NotQuota
+Edited: 12/17/2026
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Copyright (c) 2026 NotQuota.
+All rights reserved except as expressly granted under this License.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Definitions
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Software means NullOS and all associated source code, binaries, documentation, configurations, assets, components, and other materials released by the copyright holder under this License.
+
+Copyright Holder means NotQuota and any lawful successor holding the applicable intellectual property rights.
+
+Derivative Work means any modified, adapted, extended, or otherwise altered version of the Software that incorporates material protected under this License.
+
+Commercial Use means use, distribution, licensing, or incorporation of the Software primarily intended for commercial advantage, business operations, or monetary compensation.
+
+2. Grant of License
+
+Subject to compliance with this License, the Copyright Holder grants each recipient a worldwide, royalty-free, non-exclusive license to:
+
+* Download, install, and execute the Software for personal, educational, research, and non-commercial purposes.
+* Access, inspect, study, and modify the source code.
+* Create and maintain public or private forks for non-commercial purposes.
+* Distribute original or modified versions of the Software for non-commercial purposes.
+* Develop independent applications compatible with the Software.
+
+These permissions are subject to the restrictions and obligations established below.
+
+3. Commercial Restrictions
+
+Without separate written authorization from the Copyright Holder, recipients may not:
+
+* Sell, rent, lease, or commercially sublicense the Software.
+* Distribute the Software as part of a paid product or service.
+* Use the Software as infrastructure for commercial operations.
+* Monetize access to the Software or its Derivative Works.
+* Incorporate covered source code into proprietary commercial products.
+* Redistribute the Software under a license permitting otherwise prohibited commercial activities.
+
+The Copyright Holder retains the right to offer separate commercial licenses.
+
+4. Source Code Disclosure
+
+Any recipient distributing the Software or a Derivative Work, whether in source or executable form, must:
+
+* Make the complete corresponding source code available to recipients without additional charge.
+* Include all modifications made to the covered source code.
+* Provide the build scripts and configuration files necessary to build the distributed version.
+* Distribute covered source code under this same License.
+* Clearly identify modifications and distinguish them from the original Software.
+
+Recipients may not distribute covered Derivative Works under proprietary or closed-source licensing terms.
+
+Private modifications that are not distributed are not subject to mandatory public disclosure.
+
+5. Copyright and Attribution
+
+All copies and distributed Derivative Works must retain:
+
+* Original copyright notices.
+* The complete text of this License.
+* Existing author and contributor attribution notices.
+* A clear acknowledgment identifying NullOS as the original project.
+
+Recipients may add copyright notices covering their own original contributions but may not remove or misrepresent existing ownership or attribution.
+
+No recipient may falsely claim authorship of the original Software.
+
+6. Branding and Identity Protection
+
+The NullOS name, official logos, visual identity, and other distinctive branding are reserved to their respective rights holders.
+
+This License does not grant permission to use official branding in a manner that implies endorsement, affiliation, certification, or official status.
+
+Modified distributions and independent forks must:
+
+* Clearly identify themselves as unofficial.
+* Use a distinguishable project name and branding when distributed as independent operating systems.
+* Preserve factual attribution to NullOS.
+
+Accurate references to NullOS for attribution, compatibility, documentation, and discussion are permitted.
+
+7. Ownership and Intellectual Property
+
+The Software is licensed, not sold.
+
+The Copyright Holder retains all intellectual property rights in the original Software that are not expressly granted under this License.
+
+Contributors retain ownership of their original contributions unless a separate agreement establishes otherwise.
+
+No ownership rights, trademark rights, or express patent licenses are transferred under this License.
+
+8. Independent Software
+
+Applications, utilities, packages, and other independently developed software do not automatically become subject to this License solely because they execute on, communicate with, or are compatible with NullOS.
+
+Software incorporating or modifying covered NullOS source code remains subject to the applicable provisions of this License.
+
+9. Third-Party Components
+
+Third-party components included with or distributed alongside NullOS remain governed by their respective licenses.
+
+Nothing in this License overrides permissions, restrictions, or obligations established by applicable third-party licenses.
+
+Where separate licensing terms apply, recipients must comply with those terms.
+
+10. Termination
+
+Rights granted under this License terminate automatically upon material violation of its terms.
+
+Upon termination, the recipient must cease activities that require authorization under this License.
+
+Rights may be reinstated through written authorization from the Copyright Holder.
+
+Termination does not invalidate the rights of compliant recipients who previously received the Software.
+
+11. Disclaimer of Warranty
+
+THE SOFTWARE IS PROVIDED “AS IS” AND “AS AVAILABLE,” WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, SECURITY, RELIABILITY, ACCURACY, AND NON-INFRINGEMENT.
+
+THE COPYRIGHT HOLDER DOES NOT GUARANTEE THAT THE SOFTWARE WILL OPERATE WITHOUT INTERRUPTION, ERRORS, SECURITY VULNERABILITIES, OR DATA LOSS.
+
+12. Limitation of Liability
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE COPYRIGHT HOLDER AND CONTRIBUTORS SHALL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR EXEMPLARY DAMAGES ARISING FROM THE USE, MISUSE, DISTRIBUTION, MODIFICATION, OR INABILITY TO USE THE SOFTWARE.
+
+THIS LIMITATION APPLIES REGARDLESS OF THE LEGAL BASIS OF THE CLAIM, EXCEPT WHERE LIABILITY CANNOT LAWFULLY BE EXCLUDED.
+
+13. License Versioning
+
+The Copyright Holder may publish revised versions of the NullOS Software License.
+
+Unless expressly stated otherwise, recipients must comply with the license version accompanying their particular release of the Software.
+
+Publication of a newer license does not retroactively revoke permissions lawfully granted under previous licenses.
+
+14. Severability
+
+If any provision of this License is determined to be invalid or unenforceable, the remaining provisions shall continue in effect to the extent permitted by applicable law.
+
+15. Reserved Rights
+
+All rights not expressly granted under this License are reserved by their respective rights holders.
+
+END OF LICENSE
+
+NullOS Software License v1.0
+Copyright (c) 2026 NotQuota.
