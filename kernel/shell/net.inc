@@ -404,9 +404,9 @@ static void net_manage(
 
     } else if (
         equal(rest, "up") ||
-        equal(rest, "test")
+        equal(rest, "test") || equal(rest, "reconnect")
     ) {
-
+        if(equal(rest,"reconnect"))net_stop();
         net_start();
 
     } else {
@@ -418,7 +418,7 @@ static void net_manage(
 
     net_poll();
 
-    if (equal(rest, "test")) {
+    if (equal(rest, "test") || equal(rest,"reconnect")) {
 
         uint64_t start = timer_ticks();
 

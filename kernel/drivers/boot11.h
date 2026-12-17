@@ -9,3 +9,6 @@ typedef struct {
 bool boot_info11(Boot11 *);
 bool boot_vdi11(void);
 const char *boot_stage11(const uint8_t *,unsigned,pull11,progress11,void *,bool *);
+
+const char *boot_fallback12(unsigned *slot);
+bool ata_sync12(void);

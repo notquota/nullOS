@@ -79,6 +79,8 @@ int main(int argc,char **argv){
     b[HEADER11+40]^=1;assert(pick(0)==0);stage(1,1);assert(writes && pick(0)==1);
     boot_tag11=((uint64_t)(MAGIC11+1)<<32)|next;
     stage(1,0);assert(!writes);
+    unsigned fallback;assert(!boot_fallback12(&fallback) && fallback==0 && !writes);
+    a[HEADER11]^=1;assert(boot_fallback12(&fallback) && !writes);a[HEADER11]^=1;
     load(argv[1],candidate);stage(0,0);assert(!writes);
     load(argv[3],candidate);stage(1,1);assert(writes && pick(0)==0 && pick('B')==1);
     Boot11 info;assert(boot_info11(&info) && info.running==1 && info.revision[0]>next);

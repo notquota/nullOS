@@ -1,4 +1,6 @@
+#ifndef DIRECT12
 #define NULLOS_77_TEST 1
+#endif
 #include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -7,12 +9,14 @@
 #include "kernel/drivers/ata.h"
 #include "kernel/fs/rootfs.h"
 static FILE *disk;
+static bool readonly12;
 uint32_t ata_sector_count(void){return 96*2048;}
 bool ata_read_sector(uint32_t lba,void *out){
     assert(lba>=ATA_FS_START && lba<ata_sector_count());
     return !fseek(disk,lba*512L,SEEK_SET) && fread(out,512,1,disk)==1;
 }
 bool ata_write_sector(uint32_t lba,const void *in){
+    assert(!readonly12);
     assert(lba>=ATA_FS_START && lba<ata_sector_count());
     return !fseek(disk,lba*512L,SEEK_SET) && fwrite(in,512,1,disk)==1;
 }
@@ -32,6 +36,9 @@ bool socket_done(unsigned slot,unsigned *n,const char **err){
 }
 const char *socket_start(unsigned slot,IP ip,uint16_t port,const uint8_t *q,
                          unsigned n,uint8_t *out,unsigned cap){
+#ifdef DIRECT12
+    abort(); /* No relay allowed during the HTTPS integration test. */
+#endif
     assert(!busy && !slot && ip==HOST713 && port==PORT713);
     extern unsigned current,raw85,rle85;
     assert(n && n<60 && q[n-1]=='\n');
@@ -74,21 +81,23 @@ void vga_progress10(struct vga_console *c,const char *a,const char *b)
 }
 static void check(unsigned serial,bool dry,bool login,const char *want){
     current=serial;draws=last=0;clearLog();
-    update10(&console,"/root",dry,login);
+    readonly12=dry||login;update10(&console,"/root",dry,login);readonly12=false;
     if(!strstr(log713,want)){fprintf(stderr,"Wanted %s: %s\n",want,log713);abort();}
     if(strstr(log713,"[FAILED]"))assert(!strstr(log713,"[  OK  ]"));
     assert(!busy);
 }
+#ifndef DIRECT12
 int main(void){
     disk=fopen("scratch.img","r+b");assert(disk);
     assert(nullfs_mount() && nullfs_directory_init());nf_load();assert(rootfs_init());
     check(10,true,false,"Preview only.");
     assert(!exists85(INDEX713) && !exists85("/apps/manual") && !draws);
-    check(10,false,true,"Installed gitmini");
-    assert(exists85("/apps/gitmini") && !exists85("/apps/manual"));
+    check(10,false,true,"Release 10 available");
+    assert(!exists85(INDEX713) && !exists85("/apps/gitmini") && !exists85("/apps/manual"));
     check(10,false,false,"Installed manual");
     assert(nsame("/apps/manual/readme","10",2) && draws>1);
     assert(!exists85(TEMP10) && !exists85(BACK10));
+    check(10,false,true,"index is current");
     check(10,false,false,"already current");assert(!draws);
     broken=1;check(11,false,false,"Rolled back");broken=0;
     assert(nsame("/apps/manual/readme","10",2) && nsame("/apps/gitmini/tool","10",2));
@@ -110,3 +119,27 @@ int main(void){
     fclose(disk);
     puts("PASS: preview, login, additions, file list, two progress rows, final status order, rollback, remount, edit/removal protection");
 }
+
+#else
+void net_poll(void){}
+bool boot_vdi11(void){return false;}
+bool boot_info11(Boot11 *b){(void)b;return false;}
+const char *boot_stage11(const uint8_t *p,unsigned n,pull11 pull,progress11 show,void *ctx,bool *pending){
+    (void)p;(void)n;(void)pull;(void)show;(void)ctx;(void)pending;abort();
+}
+void set_port12(int);
+int main(int argc,char **argv){
+    assert(argc==2);set_port12(atoi(argv[1]));
+    disk=fopen("direct.img","r+b");assert(disk);
+    assert(nullfs_mount() && nullfs_directory_init());nf_load();assert(rootfs_init());
+    check(10,false,true,"Release 10 available");
+    check(10,true,false,"Preview only.");
+    assert(!exists85(INDEX713) && !exists85("/apps/manual"));
+    check(10,false,false,"Installed manual");
+    assert(nsame("/apps/manual/readme","10",2) && draws>1);
+    assert(exists85(HISTORY12) && exists85("/apps/gitmini") && !helper12);
+    check(10,false,true,"index is current");
+    fclose(disk);
+    puts("PASS: direct signed catalog, no-write login/plan, NPKG install + history, relay calls forbidden");
+}
+#endif

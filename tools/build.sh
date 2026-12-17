@@ -70,6 +70,9 @@ serial=${NULLOS_BUILD_SERIAL:-0}
 objects=("$work/hello_blob.o" "$work/nread.blob.o" "$work/libnull.so.blob.o")
 
 
+echo "[ BUILD ] Pinned BearSSL and X.509 trust roots"
+python3 -B tools/tls12.py "$work"
+python3 -B tools/roots12.py "$work"
 # Compile all kernel C and assembly sources.
 
 while IFS= read -r -d '' src; do
@@ -79,6 +82,7 @@ while IFS= read -r -d '' src; do
     obj="$work/${#objects[@]}.o"
 
     gcc \
+        -I"$work/inc" -I"$work" \
         "-DNULLOS_BUILD_SERIAL=${serial}u" \
         -std=c11 \
         -m64 \
@@ -113,6 +117,7 @@ ld \
     -z noexecstack \
     -T kernel/kernel.ld \
     "${objects[@]}" \
+    "$work/libbear12.a" \
     -o "$work/kernel.elf"
 
 

@@ -342,10 +342,10 @@ static enum probe_result probe(
 static bool begin(
     const struct drive *d,
     uint32_t lba,
-    bool write
+    bool write, unsigned count
 )
 {
-    if (lba >= d->sectors)
+    if (!count || count>32 || lba >= d->sectors || count>d->sectors-lba)
         return false;
 
 
@@ -391,7 +391,7 @@ static bool begin(
 
     outb(d->base + REG_FEATURES, 0);
 
-    outb(d->base + REG_COUNT, 1);
+    outb(d->base + REG_COUNT, (uint8_t)count);
 
     outb(
         d->base + REG_LOW,
@@ -441,7 +441,7 @@ static bool read_sector(
 {
     if (
         !buffer ||
-        !begin(d, lba, false)
+        !begin(d, lba, false,1)
     ) {
         return false;
     }
@@ -765,7 +765,7 @@ bool ata_read_sector(
  * validates the inactive slot, release and handoff before invoking this. */
 static bool write_internal11(uint32_t lba,const void *buffer,bool flush)
 {
-    if (!buffer || !active.sectors || !begin(&active,lba,true)) return false;
+    if (!buffer || !active.sectors || !begin(&active,lba,true,1)) return false;
     const uint8_t *p = buffer;
 
 
@@ -814,4 +814,29 @@ bool ata_write_sector(uint32_t lba,const void *buffer)
     return lba>=ATA_FS_START && write_internal11(lba,buffer,true);
 }
 
+
+bool ata_sync12(void)
+{
+    if(!active.sectors || !select_drive(&active,0xe0) || !quiet(&active,false))return false;
+    outb(active.base+REG_COMMAND,active.lba48?0xea:0xe7);
+    delay(&active);
+    return phase(&active,false);
+}
+/* The burst path is private to the two checked slot ranges. Poll DRQ for
+ * every sector; retain single-sector, header-last commits and flushes. */
+static bool burst12(uint32_t lba,uint8_t *buf,unsigned count,bool write)
+{
+    if(!buf || !begin(&active,lba,write,count))return false;
+    uint16_t port=active.base+REG_DATA;
+    for(unsigned i=0;i<count;i++){
+        if(i && !phase(&active,true))return false;
+        unsigned words=256;
+        uint8_t *ptr=buf+512*i;
+        if(write)__asm__ volatile("cld; rep outsw":"+S"(ptr),"+c"(words):"d"(port):"memory");
+        else __asm__ volatile("cld; rep insw":"+D"(ptr),"+c"(words):"d"(port):"memory");
+        delay(&active);
+    }
+    return phase(&active,false);
+}
+#define REAL_ATA12 1
 #include "slots11.inc"

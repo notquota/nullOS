@@ -698,3 +698,27 @@ const char *net_bar_test(
         wifi ? 0 : status
     );
 }
+
+/* VirtualBox PIIX4 only: do not guess ACPI ports on physical devices. */
+struct Power12 {bool vbox;unsigned pm;};
+static void detect_power12(Pci dev,void *ctx)
+{
+    struct Power12 *p=ctx;
+    if(dev.id==0xcafe80eeu)p->vbox=true;
+    if(dev.id==0x71138086u)p->pm=cfg(dev.key,0x40)&0xffc0u;
+}
+bool power12(bool reboot)
+{
+    if(reboot){
+        for(unsigned i=0;i<100000;i++){
+            if(inb(0x64)&2)continue;
+            outb(0x64,0xfe);return true;
+        }
+        return false;
+    }
+    struct Power12 p={0};
+    pci_walk(detect_power12,&p);
+    if(!p.vbox || p.pm!=0x4000)return false;
+    outw(0x4004,0x3400);
+    return true;
+}

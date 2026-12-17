@@ -38,5 +38,5 @@ struct rtc_time {
 
 bool rtc_init(void);
 bool rtc_read(struct rtc_time *time);
-
+bool rtc_tls12(uint32_t *days,uint32_t *seconds);
 #endif

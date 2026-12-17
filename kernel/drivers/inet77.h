@@ -21,3 +21,9 @@ void socket_pump(void);
 bool socket_done(unsigned slot,unsigned *received,const char **error);
 void socket_close(unsigned slot);
 unsigned socket_count(void);
+
+#include <stddef.h>
+const char *stream12_open(IP addr);
+void stream12_close(void);
+int stream12_send(void *,const unsigned char *,size_t);
+int stream12_recv(void *,unsigned char *,size_t);

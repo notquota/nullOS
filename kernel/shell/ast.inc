@@ -23,7 +23,7 @@ static const struct ast_topic ast_topics[] = {
     {"pci","pci","List PCI hardware devices."},
     {"wifi","wifi [status|selftest|firmware|mmio|dma|test|host]","Identify possible PCI wireless devices."},
 
-    {"net","net [status|up|down|renew|test|stats|mmio|internet]","ip addr | ip route | ifconfig | arp -a | ping HOST"},
+    {"net","net [status|up|down|renew|test|reconnect|speed|stats|mmio|internet]","ip addr | ip route | ifconfig | arp -a | ping HOST"},
     {"internet","net internet","HTTP HEAD example.com | nslookup HOST | http HOST"},
     {"help", "help [COMMAND]", "List commands or show one topic."},
     {"version", "version", "Show this shell's AST release."},
@@ -36,12 +36,12 @@ static const struct ast_topic ast_topics[] = {
     {"verify","verify NAME","Verify a local NPKG against its signed catalog."},
     {"remove","remove NAME","Remove an unmodified NPKG and its receipt."},
     {"boot","boot [status|stage]","List VDI slots or retry a kernel update."},
-    {"update","update [--plan | --index]","Preview, sync only, or apply signed updates."},
+    {"update","update [--check|--plan|--index|--history|--rollback|--helper]","HTTPS by default. Rollback verifies a manual one-boot fallback."},
     {"deps","deps NAME","List repository revision and direct requirements."},
     {"installed","installed NAME","Read installed revision and requirements offline."},
     {"upgrade","upgrade [NAME]","Upgrade named package or show system ISO staging details."},
     {"get","get NAME","Verify and cache a signed data package."},
-    {"https","https","Test TLS via the host relay."},
+    {"https","https","Verify direct HTTPS and signed index."},
     {"sockets","net sockets | net parallel","Show active clients or test three at once."}
 };
 
@@ -201,6 +201,11 @@ static void ast_run(struct vga_console *c,const struct shell_session *s,
         return;
     }
 #ifndef NULLOS_77_TEST
+    if(equal(arg,"net") && equal(rest,"speed")){
+        if(speed12())metric(c,"Last HTTPS transfer, bytes/s (includes handshake): ",speed12());
+        else print_line(c,"No sample. Run ast https.");
+        return;
+    }
     if(equal(arg,"boot")){
         if(s->uid){print_line(c,"Root required.");return;}
         ast_boot11(c,rest);return;
@@ -209,7 +214,16 @@ static void ast_run(struct vga_console *c,const struct shell_session *s,
     if(equal(arg,"update")){
         if(s->uid){print_line(c,"Root required.");return;}
         if(equal(rest,"--index")){unsigned n;(void)catalog713(c,&n,true);return;}
-        if(*rest && !equal(rest,"--plan")){print_line(c,"Usage: ast update [--plan | --index]");return;}
+        if(equal(rest,"--check")){update10(c,cwd,true,true);return;}
+#ifndef NULLOS_77_TEST
+        if(equal(rest,"--history")){history12(c,0,0);ast_boot11(c,"status");return;}
+        if(equal(rest,"--rollback")){rollback12(c);return;}
+        if(equal(rest,"--helper")){
+            print_line(c,"Using legacy relay for this update only.");
+            helper12=true;update10(c,cwd,false,false);helper12=false;return;
+        }
+#endif
+        if(*rest && !equal(rest,"--plan")){ast_reference(c,"update");return;}
         update10(c,cwd,*rest!=0,false);return;
     }
     if(repo713(c,s->uid,arg,rest)) return;
@@ -223,7 +237,7 @@ static void ast_run(struct vga_console *c,const struct shell_session *s,
     if(equal(arg,"pkg")) {ast_pkg(c,s,rest);return;}
     if(*rest) {ast_reference(c,arg);return;}
     if(equal(arg,"version") || equal(arg,"--version")) {
-        print_line(c,"AST 2.1  |  NullOS 11.0  |  net 7.13  |  x86_64");
+        print_line(c,"AST 3.0  |  NullOS 12.0  |  net 12  |  x86_64");
 #if defined(NULLOS_BUILD_SERIAL) && NULLOS_BUILD_SERIAL
         metric(c,"Kernel build: ",NULLOS_BUILD_SERIAL);
 #endif

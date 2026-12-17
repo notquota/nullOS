@@ -8,7 +8,7 @@ typedef struct {
     IP local, remote;
     uint16_t port, peer, mss;
     uint8_t mac[6], *out;
-    unsigned cap, used, mode;
+    unsigned cap, used, mode, head12;
     uint32_t una, next, rx;
     bool remote_fin, complete;
     const char *error;
@@ -40,9 +40,12 @@ static uint32_t jitter77(void)
 }
 static void wait77(void)
 {
+#ifndef NULLOS_77_TEST
+    unsigned before=job.used,ack=job.una;
+#endif
     net_poll();
 #ifndef NULLOS_77_TEST
-    if(job.state!=J_DONE) __asm__ volatile("hlt" ::: "memory");
+    if(job.state!=J_DONE && !(job.mode==3 && (job.used!=before || job.remote_fin || job.una!=ack))) __asm__ volatile("hlt" ::: "memory");
 #endif
 }
 static unsigned pseudo77(unsigned proto,unsigned n)
@@ -103,7 +106,8 @@ static bool tx77(unsigned flags,uint32_t seq,const uint8_t *data,unsigned n)
     w16(p,job.port);w16(p+2,job.peer);w32(p+4,seq);
     if(flags&F_ACK) w32(p+8,job.rx);
     p[12]=(uint8_t)(h<<2);p[13]=flags;
-    w16(p+14,4096);
+    unsigned room=job.cap-job.used;
+    w16(p+14,job.mode==3?(room>16384?16384:room):4096);
     if(h==24){p[20]=2;p[21]=4;w16(p+22,1200);}
     for(unsigned i=0;i<n;i++) p[h+i]=data[i];
     w16(p+16,check(p,h+n,pseudo77(6,h+n)));
@@ -146,7 +150,11 @@ static void tcp_in77(const uint8_t *p,unsigned n)
     unsigned size=n-h;
     if(!size && !(f&F_FIN)) return;
     if(job.remote_fin){(void)tx77(F_ACK,job.next,0,0);return;}
-    if(!job.complete){
+    if(job.mode==3){
+        if(size>job.cap-job.used){(void)tx77(F_ACK,job.next,0,0);return;}
+        for(unsigned i=0;i<size;i++) job.out[(job.head12+job.used+i)&65535u]=p[h+i];
+        job.used+=size;
+    }else if(!job.complete){
         for(unsigned i=0;i<size;i++){
             if(job.used==job.cap){finish77("TCP response too large.");return;}
             job.out[job.used++]=p[h+i];
@@ -502,4 +510,5 @@ const char *inet_http_head(const char *host,IP *remote,const char **summary)
     return 0;
 }
 
+#include "stream12.inc"
 #undef job

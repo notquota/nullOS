@@ -45,3 +45,4 @@ unsigned eth_recv(
 );
 
 void eth_stop(void);
+bool power12(bool reboot);

@@ -13,6 +13,10 @@ static void tag10(struct vga_console *c,bool ok,const char *msg)
     c->color=(saved&0xf0)|(ok?VGA_LIGHT_GREEN:VGA_LIGHT_RED);
     vga_write(c,ok?"[  OK  ] ":"[FAILED] ");c->color=saved;print_line(c,msg);
 }
+#ifndef NULLOS_77_TEST
+#include "../drivers/boot11.h"
+#endif
+#include "history12.inc"
 #include "boot11.inc"
 static bool rpc10(const char *op,uint8_t *code)
 {
@@ -33,13 +37,17 @@ static bool connect10(void)
     if(exists85(TEMP10) || exists85(BACK10))
         return bad85("Index recovery needed: inspect /var/lib/.ast-next and .ast-last.");
     unsigned n;uint8_t code;
+#ifndef NULLOS_77_TEST
+    if(helper12)
+#endif
+    {
     if(!fetch713(c,"U SOURCE\n",160,&n,false)) return bad85("Start the Chapter 10 release helper.");
     for(unsigned i=0;i<n;i++){
         uint8_t ch=bytes713[4+i];
         up10.source[i]=ch>=32 && ch<=126 && ch!=39?(char)ch:'?';
     }
     up10.source[n]=0;
-    vga_write(c,up10.login?"Checking Git tools: ":"Checking release: ");print_line(c,up10.source);
+    vga_write(c,up10.login?"Checking catalog: ":"Checking release: ");print_line(c,up10.source);
     if(!rpc10("START",&code)) return false;
     for(unsigned i=0;code=='W';i++){
         if(i>=(up10.login?15u:600u)) return bad85("Refresh pending. Retry ast update later.");
@@ -50,10 +58,20 @@ static bool connect10(void)
         if(!rpc10("STATE",&code)) return false;
     }
     if(code!='R') return bad85("Fetch failed. Keeping the previous release.");
+    }
     if(!fetch713(c,"INDEX\n",CAT_MAX,&n,false)) return false;
+#ifndef NULLOS_77_TEST
+    if(!helper12){
+        copy_string(up10.source,origin12());
+        vga_write(c,"HTTPS: ");print_line(c,up10.source);
+    }
+#endif
     const uint8_t *p=bytes713+4;
     if(!catalog_ok(p,n)) return bad85("Catalog signature rejected.");
     up10.serial=be713(p+4);
+#if defined(NULLOS_BUILD_SERIAL) && NULLOS_BUILD_SERIAL
+    if(up10.serial<NULLOS_BUILD_SERIAL)return bad85("Catalog older than running kernel.");
+#endif
     if(exists85(INDEX713)){
         uint32_t old;
         if(!nullfs_read_file(INDEX713,index713,CAT_MAX,&old) || !catalog_ok(index713,old))
@@ -76,10 +94,7 @@ static bool plan10(void)
 {
     struct vga_console *c=tx85.c;
     unsigned other=0;
-    if(up10.login){
-        if(!row85(index713,tx85.indexlen,"gitmini")) return bad85("No gitmini package in this catalog.");
-        if(!solve85("gitmini",1,0,0)) return false;
-    }else{
+    {
         for(unsigned at=8;at<tx85.indexlen-256;at+=64){
             const uint8_t *r=index713+at;
             const char *name=(const char *)r;
@@ -114,6 +129,8 @@ static bool plan10(void)
 #ifndef NULLOS_77_TEST
         if(boot_vdi11()){
             up10.mode='V';
+        }else if(!helper12){
+            print_line(c,"Optical boot: package updates only. Boot the VDI for kernel staging.");
         }else
 #endif
         {
@@ -213,7 +230,7 @@ static bool apply10(void)
 {
     struct vga_console *c=tx85.c;
     if(!tx85.used && !up10.refresh && up10.mode!='P'){
-        tag10(c,true,up10.login?"Git tools verified and current.":"Signed catalog and packages already current.");
+        tag10(c,true,"Signed catalog and packages already current.");
         return true;
     }
     vga_putc(c,'\n');up10.lines=true;draw10();
@@ -269,18 +286,35 @@ static void update10(struct vga_console *c,const char *cwd,bool preview,bool log
 {
     crypto_wipe(&tx85,sizeof tx85);tx85.c=c;tx85.cwd=cwd;
     crypto_wipe(&up10,sizeof up10);up10.login=login;
-    bool ok=connect10() && plan10() && (preview || apply10());
+    bool ok=connect10();
+    if(login){
+        if(!ok){tag10(c,false,"Release check unavailable. No changes.");return;}
+        if(up10.refresh){
+            vga_write(c,"Release ");number(c,up10.serial);print_line(c," available. Run ast update.");
+        }else print_line(c,"Signed release index is current.");
+#ifndef NULLOS_77_TEST
+        if(!up10.refresh && boot_vdi11()){
+            Boot11 b;
+            if(boot_info11(&b) && b.revision[b.running]<up10.serial)
+                print_line(c,"Kernel slot predates index. Check ast boot before staging.");
+        }
+#endif
+        return;
+    }
+    ok=ok && plan10() && (preview || apply10());
     finish10();tx85.progress=0;
-    if(!ok) tag10(c,false,login?"Git refresh unavailable. Login continues.":"Update stopped. Check messages above.");
+    if(!ok) tag10(c,false,"Update stopped. Check messages above.");
     else if(preview) print_line(c,"Preview only. No packages or ISO written.");
 #ifndef NULLOS_77_TEST
-    else if(!login && up10.mode=='V') stage11(c);
+    else if(up10.mode=='V') stage11(c);
+    else history12(c,up10.serial,"packages checked");
+    if(!ok && !preview && up10.serial)history12(c,up10.serial,"update failed");
 #endif
 }
 void ast_login10(struct vga_console *c)
 {
     if(!net4.up || !net4.lease.ip){
-        print_line(c,"Git check deferred: offline. Use ast update when connected.");return;
+        print_line(c,"Update check deferred: offline. Try ast update --check.");return;
     }
     update10(c,"/root",false,true);
 }

@@ -12,9 +12,15 @@ static bool fail713(struct vga_console *c,const char *why)
     vga_write(c,"ast: ");print_line(c,why);
     return false;
 }
+#include "direct12.inc"
 static bool fetch713(struct vga_console *c,const char *request,unsigned limit,
                      unsigned *size,bool progress)
 {
+#ifndef NULLOS_77_TEST
+    if(!helper12 && (equal(request,"INDEX\n") || request[0]=='B' ||
+       (request[0]=='G' && request[1]=='E' && request[2]=='T' && request[3]==' ')))
+        return direct12(c,request,limit,size,progress);
+#endif
     if(socket_count()) return fail713(c,"TCP clients busy.");
     const char *err=socket_start(0,HOST713,PORT713,(const uint8_t *)request,
                                   length(request),bytes713,limit+4);
@@ -98,6 +104,9 @@ static bool catalog713(struct vga_console *c,unsigned *end,bool refresh)
         uint8_t *b=bytes713+4;
         if(!catalog_ok(b,len)) return fail713(c,"Invalid catalog or signature.");
         unsigned serial=be713(b+4);
+#if defined(NULLOS_BUILD_SERIAL) && NULLOS_BUILD_SERIAL
+        if(serial<NULLOS_BUILD_SERIAL)return fail713(c,"Catalog older than running kernel.");
+#endif
         if(n && (serial<be713(index713+4) || (serial==be713(index713+4) &&
            (n!=len || !crypto_equal(b,index713,len)))))
             return fail713(c,"Rollback or conflicting release rejected.");
@@ -203,6 +212,16 @@ static bool repo713(struct vga_console *c,unsigned uid,char *cmd,char *args)
     else if(*args) fail713(c,"Unexpected arguments.");
     else if(equal(cmd,"update")) (void)catalog713(c,&n,true);
     else if(equal(cmd,"upgrade")) package713(c,"system",false,false,true);
+#ifndef NULLOS_77_TEST
+    else if(equal(cmd,"https")){
+        if(fetch713(c,"INDEX\n",CAT_MAX,&n,false)){
+            if(catalog_ok(bytes713+4,n)){
+                print_line(c,"TLS 1.2, hostname and catalog signature verified.");
+                print_line(c,origin12());metric(c,"Release: ",be713(bytes713+8));
+            }else fail713(c,"Untrusted catalog.");
+        }
+    }
+#endif
     else if(fetch713(c,"TLS\n",3,&n,false)){
         if(n==3 && crypto_equal(bytes713+4,(const uint8_t *)"TLS",3))
             print_line(c,"Host reports TLS certificate and hostname verified.");

@@ -97,3 +97,21 @@ bool rtc_init(void)
 
     return rtc_read(&time);
 }
+/* X.509 epoch is Jan 1 of year zero. Configure the VM RTC as UTC. */
+bool rtc_tls12(uint32_t *days,uint32_t *seconds)
+{
+    static const uint8_t months[]={31,28,31,30,31,30,31,31,30,31,30,31};
+    for(unsigned i=0;i<5;i++){
+        struct rtc_time a,b;
+        if(!rtc_read(&a)) continue;
+        uint8_t d=cmos(7),m=cmos(8),y=cmos(9),mode=cmos(11);
+        if(!rtc_read(&b) || a.hour!=b.hour || a.minute!=b.minute || a.second!=b.second) continue;
+        if(!(mode&4)){d=binary(d);m=binary(m);y=binary(y);}
+        if(y<24 || y>99 || !m || m>12 || !d || d>months[m-1]+(m==2 && y%4==0))return false;
+        unsigned total=730485u+365u*y+(y+3)/4; /* complete years 0..1999, then 2000.. */
+        for(unsigned j=1;j<m;j++) total+=months[j-1]+(j==2 && y%4==0);
+        *days=total+d-1;*seconds=a.hour*3600u+a.minute*60u+a.second;
+        return true;
+    }
+    return false;
+}

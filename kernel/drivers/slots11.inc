@@ -40,25 +40,56 @@ static bool store11(unsigned slot,unsigned offset,const uint8_t *data,bool flush
     if(!boot_vdi11() || slot!=(current11()^1u) || offset>=SPAN11) return false;
     return write_internal11(base11(slot)+offset,data,flush);
 }
-static bool matches11(unsigned slot,const uint8_t *r,uint8_t *buf)
+static bool matches11(unsigned slot,const uint8_t *r,uint8_t *buf,progress11 show,void *ctx,const char *phase_name)
 {
-    return read_back11(slot,3,buf,be713(r+28)/512) && kernel11(r,buf);
+    if(!r || slot>1)return false;
+    unsigned count=be713(r+28)/512,prev=0;
+    if(!count || count>SPAN11-3)return false;
+    if(show)show(ctx,phase_name,0);
+    for(unsigned i=0;i<count;){
+        unsigned n=count-i>32?32:count-i;
+#ifdef REAL_ATA12
+        if(!burst12(base11(slot)+3+i,buf+512*i,n,false))return false;
+#else
+        if(!read_back11(slot,3+i,buf+512*i,n))return false;
+#endif
+        i+=n;
+        unsigned pct=99*i/count;
+        if(show && pct!=prev){show(ctx,phase_name,pct);prev=pct;}
+    }
+    if(!kernel11(r,buf))return false;
+    if(show)show(ctx,phase_name,100);
+    return true;
+}
+const char *boot_fallback12(unsigned *slot)
+{
+    Pair11 p;Boot11 info;
+    if(!pair11(&p,&info))return "Boot from the signed VDI first.";
+    unsigned i=info.running^1u;
+    if(!p.row[i] || info.revision[i]>=info.revision[info.running])return "No older signed slot.";
+    unsigned pages=(be713(p.row[i]+28)+4095)/4096;
+    uint64_t address;
+    if(!pmm_run11(pages,&address))return "Insufficient contiguous memory.";
+    bool ok=matches11(i,p.row[i],(uint8_t *)(uintptr_t)address,0,0,0);
+    for(unsigned j=0;j<pages;j++)(void)pmm_free_page(address+4096ull*j);
+    *slot=i;
+    return ok?0:"Fallback image failed verification.";
 }
 static const char *transfer11(Pair11 *p,Boot11 *info,const uint8_t *r,
     const uint8_t *cat,unsigned n,uint8_t *buf,pull11 pull,progress11 show,void *ctx)
 {
     unsigned src=info->running,dst=src^1u,serial=be713(r+24),size=be713(r+28);
     if(info->revision[dst]==serial){
-        show(ctx,"Checking previously staged image",0);
-        if(matches11(dst,r,buf)) return 0;
+        
+        if(matches11(dst,r,buf,show,ctx,"Checking previously staged image")) return 0;
     }
-    show(ctx,"Checking running slot on disk",0);
-    if(!matches11(src,p->row[src],buf)) return "Running kernel copy damaged; no write attempted.";
+    
+    if(!matches11(src,p->row[src],buf,show,ctx,"Checking running slot on disk")) return "Running kernel copy damaged; no write attempted.";
     unsigned prev=0;
     show(ctx,"Downloading signed ISO",0);
     for(unsigned off=0;off<size;){
         unsigned part=size-off>65536?65536:size-off;
-        if(!pull(ctx,serial,off/65536,buf+off,part)) return "Download failed. Check the Chapter 11 helper.";
+        if(!pull(ctx,serial,off/65536,buf+off,part)) return "Download failed. Check release source and network.";
         off+=part;
         unsigned pct=100*off/size;
         if(pct!=prev){show(ctx,"Downloading signed ISO",pct);prev=pct;}
@@ -70,13 +101,22 @@ static const char *transfer11(Pair11 *p,Boot11 *info,const uint8_t *r,
         return "Cannot invalidate inactive slot.";
     unsigned count=size/512;
     prev=0;show(ctx,"Writing inactive slot",0);
-    for(unsigned i=0;i<count;i++){
+    if(dst!=(current11()^1u) || count>SPAN11-3)return "Slot bounds rejected.";
+    for(unsigned i=0;i<count;){
+#ifdef REAL_ATA12
+        unsigned nsec=count-i>32?32:count-i;
+        if(!burst12(base11(dst)+3+i,buf+i*512,nsec,true))return "Slot burst write failed.";
+        i+=nsec;
+        if(i==count && !ata_sync12())return "Slot flush failed.";
+#else
         if(!store11(dst,i+3,buf+i*512,i+1==count)) return "Slot write failed.";
-        unsigned pct=(i+1)*100/count;
+        i++;
+#endif
+        unsigned pct=i*100/count;
         if(pct!=prev){show(ctx,"Writing inactive slot",pct);prev=pct;}
     }
-    show(ctx,"Verifying disk readback",0);
-    if(!matches11(dst,r,buf)) return "Slot readback failed.";
+    
+    if(!matches11(dst,r,buf,show,ctx,"Verifying disk readback")) return "Slot readback failed.";
     for(unsigned j=0;j<8;j++) h[j]="NULAB011"[j];
     h[8]=(uint8_t)n;h[9]=(uint8_t)(n>>8);
     for(unsigned j=0;j<n;j++) h[16+j]=cat[j];

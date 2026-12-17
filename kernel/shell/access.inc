@@ -307,17 +307,14 @@ static bool run_sudo(struct vga_console *c,char *cwd,const struct shell_session 
     if(s->uid && identity_load()==ID_OK) u=identity_find(false,s->name);
     if(s->uid && (!u || u->id!=s->uid || !u->sudo_allowed || u->locked)) goto denied;
     if(equal(arg,"-l")) {
-        print_line(c,"Allowed with sudo: id whoami ls cat stat df drivers mkdir touch");
-        print_line(c,"Example: sudo df");
+        print_line(c,"Allowed with sudo: any shell command (subject to root protections).");
+        print_line(c,"Example: sudo ast update");
         return true;
     }
     char line[SHELL_LINE_CAPACITY];
     if(length(arg)>=sizeof line) goto denied;
     copy_string(line,arg);
-    (void)split(arg);
-    if(!equal(arg,"id")&&!equal(arg,"whoami")&&!equal(arg,"ls")&&
-       !equal(arg,"cat")&&!equal(arg,"stat")&&!equal(arg,"df")&&
-       !equal(arg,"drivers")&&!equal(arg,"mkdir")&&!equal(arg,"touch")) goto denied;
+    if(!*arg || equal(arg,"sudo") || equal(arg,"sudo -l")) goto denied;
     if(s->uid) {
         char pw[ACCOUNT_PASSWORD_MAX+1]={0};
         bool ok=ask_secret(c,input,pw) && identity_verify(s->name,pw);

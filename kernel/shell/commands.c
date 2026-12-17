@@ -1532,6 +1532,18 @@ bool commands_execute(
         editor8(console,cwd,session,cfg,argument);
         return true;
     }
+#ifndef NULLOS_77_TEST
+    if(equal(line,"reboot") || equal(line,"shutdown")){
+        if(session->uid || *argument){print_line(console,"Root only; no arguments.");return true;}
+        if(!ata_sync12()){print_line(console,"Disk flush failed. Cancelled.");return true;}
+        if(power12(equal(line,"reboot"))){
+            uint64_t start=timer_ticks();
+            while(timer_ticks()-start<150)__asm__ volatile("hlt" ::: "memory");
+        }
+        print_line(console,"Power request unavailable. Use VirtualBox controls.");
+        return true;
+    }
+#endif
     if(ip_cmd(console,line,argument)) return true;
     if (equal(line,"ast")) {
         ast_run(console,session,cfg,argument,cwd);
