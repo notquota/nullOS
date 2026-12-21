@@ -5,7 +5,6 @@ dist/
 
 # Disk images
 *.img
-*.iso
 *.vdi
 *.vmdk
 
