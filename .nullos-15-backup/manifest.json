@@ -1,0 +1,30 @@
+[
+  {
+    "path": "kernel/fs/rootfs.c",
+    "backup": ".nullos-15-backup/kernel__fs__rootfs.c.bak"
+  },
+  {
+    "path": "kernel/shell/shell.c",
+    "backup": ".nullos-15-backup/kernel__shell__shell.c.bak"
+  },
+  {
+    "path": "kernel/shell/shell.c",
+    "backup": ".nullos-15-backup/kernel__shell__shell.c.bak"
+  },
+  {
+    "path": "kernel/desktop/shortcuts.h",
+    "created": true
+  },
+  {
+    "path": "kernel/desktop/shortcuts.c",
+    "created": true
+  },
+  {
+    "path": "kernel/desktop/desktop.h",
+    "created": true
+  },
+  {
+    "path": "kernel/desktop/desktop.c",
+    "created": true
+  }
+]

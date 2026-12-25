@@ -68,6 +68,17 @@ bool rootfs_init(void)
         }
     }
 
+    /* Root-only profile registry. */
+    unsigned profiles_mode = 0700;
+    unsigned profiles_uid = 0;
+
+    if (!nf_attr("/profiles",
+                 &profiles_mode,
+                 &profiles_uid,
+                 true)) {
+        return false;
+    }
+
     /*
      * Initialize system identification.
      */

@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 """
 NullOS 15 installer.
@@ -28,91 +27,6 @@ BACKUP = ROOT / ".nullos-15-backup"
 # ------------------------------------------------------------
 
 NEW_FILES = {
-    "Makefile": r"""
-.DEFAULT_GOAL := all
-
-BUILD_DIR ?= build-make
-RELEASE_DIR ?= build-release
-DISK_MIB ?= 1024
-SERIAL ?=
-
-.PHONY: all image iso release release144 check clean help
-
-all: iso
-
-image:
-	bash tools/build.sh "$(BUILD_DIR)" "$(DISK_MIB)"
-
-iso: image
-	bash tools/build-iso.sh \
-		"$(BUILD_DIR)/boot/nullos.img" \
-		"$(BUILD_DIR)/NullOS.iso"
-
-release:
-	bash tools/build-release.sh "$(RELEASE_DIR)" "$(DISK_MIB)"
-
-release144:
-	@test -n "$(SERIAL)" || \
-		(echo "Usage: make release144 SERIAL=19"; exit 1)
-	bash tools/build-144.sh "$(SERIAL)"
-
-check:
-	bash -n tools/build.sh
-	bash -n tools/build-iso.sh
-	bash -n tools/build-release.sh
-	bash -n boot/build.sh
-	python3 tools/formats143.py --check
-
-clean:
-	rm -rf "$(BUILD_DIR)"
-
-help:
-	@echo "NullOS build system"
-	@echo "make"
-	@echo "make image"
-	@echo "make iso"
-	@echo "make release"
-	@echo "make release144 SERIAL=19"
-	@echo "make check"
-	@echo "make clean"
-""",
-
-    "kernel/Makefile": r"""
-.DEFAULT_GOAL := all
-
-ROOT := ..
-BUILD_DIR ?= build-make
-DISK_MIB ?= 1024
-
-.PHONY: all image iso check clean help
-
-all: image
-
-image:
-	cd "$(ROOT)" && \
-	bash tools/build.sh "$(BUILD_DIR)" "$(DISK_MIB)"
-
-iso: image
-	cd "$(ROOT)" && \
-	bash tools/build-iso.sh \
-		"$(BUILD_DIR)/boot/nullos.img" \
-		"$(BUILD_DIR)/NullOS.iso"
-
-check:
-	cd "$(ROOT)" && make check
-
-clean:
-	rm -rf "$(ROOT)/$(BUILD_DIR)"
-
-help:
-	@echo "NullOS kernel build targets"
-	@echo "make -C kernel"
-	@echo "make -C kernel image"
-	@echo "make -C kernel iso"
-	@echo "make -C kernel check"
-	@echo "make -C kernel clean"
-""",
-
     "kernel/desktop/shortcuts.h": r"""
 #ifndef NULLOS_DESKTOP_SHORTCUTS_H
 #define NULLOS_DESKTOP_SHORTCUTS_H
@@ -794,8 +708,6 @@ def check():
                 f"Required shell helper not found: {symbol}"
             )
 
-
-
     print("[ OK ] Existing NullOS build pipeline found.")
     print("[ OK ] Existing profile chooser found.")
     print("[ OK ] Identity registration APIs found.")
@@ -845,6 +757,15 @@ def apply():
         )
 
         # Add registration before the existing chooser.
+                # Add the profile registration function.
+        insert_before(
+            shell,
+            "static bool choose_profile(",
+            REGISTRATION_FUNCTION,
+            manifest
+        )
+
+        # Add registration option to the existing chooser.
         insert_before(
             shell,
             REGISTRATION_OLD,
@@ -885,8 +806,6 @@ def apply():
 
     print()
     print("[ OK ] NullOS 15 source installation completed.")
-    print("[ OK ] Root Makefile created.")
-    print("[ OK ] Kernel Makefile created.")
     print("[ OK ] Profile registration added.")
     print("[ OK ] Existing profile chooser connected to login.")
     print("[ OK ] /profiles root-only metadata configured.")

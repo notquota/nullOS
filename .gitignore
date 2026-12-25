@@ -28,3 +28,4 @@ __pycache__/
 *.log
 
 *./config/release713
+*./release713.pem

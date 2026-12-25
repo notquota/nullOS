@@ -163,6 +163,105 @@ static void status_ok(
 }
 
 /* Profile chooser backed by the existing identity database. */
+
+/* Create a normal user profile using the identity database. */
+static bool register_profile(
+    struct vga_console *console,
+    char *result
+)
+{
+    char name[ACCOUNT_NAME_MAX + 1] = {0};
+    char password[128] = {0};
+    char confirmation[128] = {0};
+
+    bool success = false;
+
+    print_line(console, "Register a new profile.");
+
+    vga_write(console, "New username: ");
+
+    if (!read_line(console, name, sizeof(name), false) ||
+        !account_valid_name(name)) {
+        print_line(console, "Invalid username.");
+        goto done;
+    }
+
+    if (identity_find(false, name)) {
+        print_line(console, "That username already exists.");
+        goto done;
+    }
+
+    vga_write(console, "New password: ");
+
+    if (!read_line(console, password, sizeof(password), true) ||
+        !password[0]) {
+        print_line(console, "A password is required.");
+        goto done;
+    }
+
+    vga_write(console, "Confirm password: ");
+
+    if (!read_line(console, confirmation,
+                   sizeof(confirmation), true)) {
+        print_line(console, "Password confirmation failed.");
+        goto done;
+    }
+
+    bool matches = true;
+
+    for (unsigned i = 0; ; ++i) {
+        if (password[i] != confirmation[i]) {
+            matches = false;
+            break;
+        }
+
+        if (!password[i])
+            break;
+    }
+
+    if (!matches) {
+        print_line(console, "Passwords do not match.");
+        goto done;
+    }
+
+    enum identity_result status =
+        identity_add(false, name, "users");
+
+    if (status != ID_OK) {
+        print_line(console, "Could not create profile.");
+        goto done;
+    }
+
+    status = identity_password(name, password);
+
+    if (status != ID_OK) {
+        print_line(console,
+            "Profile created but password setup failed.");
+        print_line(console,
+            "The new profile remains locked.");
+        goto done;
+    }
+
+    status = identity_edit(false, name, "-U", "");
+
+    if (status != ID_OK) {
+        print_line(console,
+            "Profile created but could not be unlocked.");
+        goto done;
+    }
+
+    copy_string(result, name);
+    print_line(console, "Profile registered successfully.");
+    success = true;
+
+done:
+    crypto_wipe(password, sizeof(password));
+    crypto_wipe(confirmation, sizeof(confirmation));
+    crypto_wipe(name, sizeof(name));
+
+    return success;
+}
+
 static bool choose_profile(struct vga_console *console, char *name)
 {
     char choice[ACCOUNT_NAME_MAX + 1] = {0};
@@ -326,10 +425,12 @@ static void unlocked_session(
             }
 
         } else {
-            vga_write(console,"Username: ");
-            if (!read_line(console,name,ACCOUNT_NAME_MAX+1,false)) {
-                print_line(console,"Authentication failed.");continue;
+            if (!choose_profile(console, name)) {
+                print_line(console,
+                    "Choose a valid profile to continue.");
+                continue;
             }
+
             vga_write(console,"Password: ");
             bool valid=read_line(console,password,sizeof password,true);
             struct shell_session candidate={0};

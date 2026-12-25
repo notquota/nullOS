@@ -1,0 +1,34 @@
+#ifndef NULLOS_DESKTOP_SHORTCUTS_H
+#define NULLOS_DESKTOP_SHORTCUTS_H
+
+#include <stdint.h>
+
+#define DESKTOP_MOD_CTRL  0x01u
+#define DESKTOP_MOD_ALT   0x02u
+#define DESKTOP_MOD_SHIFT 0x04u
+
+enum desktop_action {
+    DESKTOP_ACTION_NONE = 0,
+    DESKTOP_ACTION_COPY,
+    DESKTOP_ACTION_CUT,
+    DESKTOP_ACTION_PASTE,
+    DESKTOP_ACTION_SELECT_ALL,
+    DESKTOP_ACTION_UNDO,
+    DESKTOP_ACTION_REDO,
+    DESKTOP_ACTION_SAVE,
+    DESKTOP_ACTION_OPEN,
+    DESKTOP_ACTION_NEW,
+    DESKTOP_ACTION_CLOSE,
+    DESKTOP_ACTION_QUIT,
+    DESKTOP_ACTION_FIND,
+    DESKTOP_ACTION_PRINT,
+    DESKTOP_ACTION_NEW_TAB,
+    DESKTOP_ACTION_LOCK
+};
+
+enum desktop_action desktop_shortcut_resolve(
+    uint8_t key,
+    uint8_t modifiers
+);
+
+#endif
