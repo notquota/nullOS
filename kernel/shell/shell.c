@@ -188,6 +188,12 @@ static bool choose_profile(struct vga_console *console, char *name)
     vga_write(console,"Profile number or username: ");
     if (!read_line(console,choice,sizeof choice,false) || !*choice)
         return false;
+    if ((choice[0] == 'r' || choice[0] == 'R') &&
+        choice[1] == 0) {
+        return register_profile(console, name);
+    }
+
+
     unsigned selected=0; bool numeric=true;
     for(unsigned i=0;choice[i];++i) {
         if(choice[i]<'0'||choice[i]>'9') { numeric=false; break; }
