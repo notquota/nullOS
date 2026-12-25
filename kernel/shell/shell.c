@@ -162,6 +162,48 @@ static void status_ok(
     print_line(console, message);
 }
 
+/* Profile chooser backed by the existing identity database. */
+static bool choose_profile(struct vga_console *console, char *name)
+{
+    char choice[ACCOUNT_NAME_MAX + 1] = {0};
+    if (identity_load() != ID_OK) {
+        print_line(console, "Profile database unavailable.");
+        return false;
+    }
+    unsigned count = identity_count(false);
+    if (!count) {
+        print_line(console, "No profiles registered.");
+        return false;
+    }
+    print_line(console, "============== NULL OS ==============");
+    print_line(console, "Select a profile:");
+    for (unsigned i=0; i<count; ++i) {
+        const struct identity_record *u=identity_at(false,i);
+        if (!u) continue;
+        char digits[12]; unsigned v=i+1,k=0;
+        do { digits[k++]=(char)('0'+v%10); v/=10; } while(v && k<10);
+        while(k) vga_putc(console,digits[--k]);
+        vga_write(console,". "); print_line(console,u->name);
+    }
+    vga_write(console,"Profile number or username: ");
+    if (!read_line(console,choice,sizeof choice,false) || !*choice)
+        return false;
+    unsigned selected=0; bool numeric=true;
+    for(unsigned i=0;choice[i];++i) {
+        if(choice[i]<'0'||choice[i]>'9') { numeric=false; break; }
+        selected=selected*10u+(unsigned)(choice[i]-'0');
+        if(selected>count) { numeric=false; break; }
+    }
+    if(numeric && selected) {
+        const struct identity_record *u=identity_at(false,selected-1);
+        if(!u) return false;
+        copy_string(name,u->name); return true;
+    }
+    const struct identity_record *u=identity_find(false,choice);
+    if(!u) { print_line(console,"Unknown profile."); return false; }
+    copy_string(name,u->name); return true;
+}
+
 static void unlocked_session(
     struct vga_console *console,
     struct shell_session *session

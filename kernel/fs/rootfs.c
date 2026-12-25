@@ -11,6 +11,7 @@ bool rootfs_init(void)
         "/etc",
         "/home",
         "/root",
+        "/profiles",
         "/system",
         "/tmp",
         "/usr",
