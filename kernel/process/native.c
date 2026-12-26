@@ -196,13 +196,15 @@ bool stack89(const struct args89 *a,const struct user_backend *b,void *space,uin
 }
 
 /* Explicit opt-in Linux ABI: no interpreter, TLS, init arrays, dynamic
- * dependencies or relocations. Only inert linker metadata is accepted. */
+ * dependencies or symbol binding. Only local R_X86_64_RELATIVE fixups. */
 bool linux813(const void *image,size_t n,const struct user_backend *b,void *space,struct info89 *out)
 {
     const uint8_t *p=image;
     if(!p || !out || n>512*1024 || !elf_parse_pie(p,n,&app89.plan,USER_BASE,false)) return false;
     app89.data=p;app89.bias=USER_BASE;
     bool found=false;
+    uint64_t rela=0,size=0,entsize=0,count=0;
+    unsigned seen=0;
     for(unsigned i=0;i<le89(p+56,2);i++){
         const uint8_t *h=p+le89(p+32,8)+56*i;
         if(le89(h,4)!=2) continue;
@@ -215,12 +217,44 @@ bool linux813(const void *image,size_t n,const struct user_backend *b,void *spac
         for(unsigned j=0;j<len;j+=16){
             uint64_t tag=le89(d+j,8),value=le89(d+j+8,8);
             if(!tag){end=true;break;}
+            if((tag>=7 && tag<=9) || tag==0x6ffffff9){
+                unsigned bit=tag==0x6ffffff9?8u:1u<<(tag-7);
+                if(seen&bit) return false;
+                seen|=bit;
+                if(tag==7) rela=value;
+                else if(tag==8) size=value;
+                else if(tag==9) entsize=value;
+                else count=value;
+                continue;
+            }
             if(tag==4 || tag==5 || tag==6 || tag==10 || tag==11 || tag==0x6ffffef5) continue;
-            if((tag==21 && !value) || (tag==0x6ffffffb && value==0x8000000)) continue;
+            /* Eager binding is already enforced for all admitted fixups.
+             * Allow DF_BIND_NOW and DF_1_NOW, but no other new flags. */
+            if((tag==21 && !value) || (tag==24 && !value) ||
+               (tag==30 && value==8) ||
+               (tag==0x6ffffffb && (value==0x8000000 || value==0x8000001))) continue;
             return false;
         }
         if(!end) return false;
     }
+    const uint8_t *table=0;
+    if(seen){
+        if((seen&7)!=7 || entsize!=24 || !size || size%24 ||
+           size>512*24 || count>size/24) return false;
+        table=view89(&app89,rela,size);
+        if(!table) return false;
+        for(unsigned i=0;i<size;i+=24){
+            uint64_t dst=le89(table+i,8);
+            if(le89(table+i+8,8)!=8 || (dst&7) ||
+               !region89(&app89,dst,8,USER_W,false) ||
+               !region89(&app89,le89(table+i+16,8),1,USER_R,false)) return false;
+        }
+    }
     *out=(struct info89){.entry=app89.plan.entry};
-    return map89(&app89,b,space);
+    if(!map89(&app89,b,space)) return false;
+    if(b) for(unsigned i=0;i<size;i+=24){
+        uint64_t value=USER_BASE+le89(table+i+16,8);
+        if(!b->load(space,USER_BASE+le89(table+i,8),&value,8)) return false;
+    }
+    return true;
 }

@@ -15,7 +15,12 @@ def suite(t):
         with tarfile.open(root/leaf,mode) as a:
             if suffix=='pkg.tar':a.add(d/'arch/.PKGINFO',arcname='.PKGINFO')
             a.add(d/'lprobe',arcname='bin/probe')
-        files[leaf]='bin/probe'
+            a.add(d/'nview',arcname='bin/view')
+        files[leaf]=['bin/probe','bin/view']
+        blob=packages143.archive(root/leaf,files[leaf],17,'multi')
+        assert set(npkg.unpack2(blob)[4])=={'probe','view'}
+    deb=packages143.archive(d/'lxutils.deb',['usr/bin/lprobe','usr/bin/nview'],17,'multi')
+    assert set(npkg.unpack2(deb)[4])=={'lprobe','nview'}
     (root/'entries.json').write_text(json.dumps(files))
     (root/'extra.npkg').write_bytes((d/'lxutils.npkg').read_bytes())
     packages143.build(d,17,root)

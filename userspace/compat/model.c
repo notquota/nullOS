@@ -1,3 +1,4 @@
+#include <elf.h>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -113,8 +114,31 @@ void user_session_enter(const struct user_frame *frame){
     f.rip=opcode;f.rax=60;f.rdi=rc;assert(!user_task_fault(&f,6) && !active);
 }
 int main(int argc,char **argv){
-    assert(argc==5);
+    assert(argc==6);
     struct user_backend ops={mk,drop,map,load,rd,activate,pc,tick};
+    /* Inspect the controlled test fixture, then corrupt its relocation. */
+    FILE *fixture=fopen(argv[5],"rb");assert(fixture);
+    static _Alignas(8) unsigned char pie[65536];
+    size_t size=fread(pie,1,sizeof pie,fixture);fclose(fixture);
+    Elf64_Ehdr *eh=(void*)pie;
+    Elf64_Shdr *sh=(void*)(pie+eh->e_shoff);
+    Elf64_Rela *rel=NULL;
+    for(unsigned i=0;i<eh->e_shnum;i++) if(sh[i].sh_type==SHT_RELA){
+        assert(sh[i].sh_size==sizeof *rel);
+        rel=(void*)(pie+sh[i].sh_offset);
+    }
+    struct info89 info;
+    assert(rel && linux813(pie,size,&ops,mk(),&info));
+    uint64_t ref;
+    memcpy(&ref,ptr(USER_BASE+rel->r_offset,8),8);
+    assert(!strcmp(ptr(ref,9),"relative"));
+    drop(maps);
+    rel->r_info=R_X86_64_GLOB_DAT;
+    assert(!linux813(pie,size,NULL,NULL,&info));
+    rel->r_info=R_X86_64_RELATIVE;
+    rel->r_offset=0;
+    assert(!linux813(pie,size,NULL,NULL,&info));
+    puts("PASS: PIE relative pointer, rejected symbol binding and read-only target");
     user_set_copyout813(copyout);
     assert(user_tasks_init(&ops));
     for(app=0;app<=4;app++){

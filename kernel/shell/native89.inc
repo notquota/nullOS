@@ -81,7 +81,7 @@ static void exec143(struct vga_console *c,char *cwd,unsigned uid,bool probe,bool
     if(detect && (packed || (image && ancestor("/apps",path))))
         compat=linux813(data,n,0,0,&info);
     if(!(compat?linux813:native89)(data,n,0,0,&info)){
-        print_line(c,compat?"NullCompat: expected relocation-free Linux x86-64 PIE.":"Unsupported NullOS ELF or unresolved import.");goto done;
+        print_line(c,compat?"NullCompat needs static Linux x86-64 PIE. Only relative fixups supported.":"Unsupported NullOS ELF or unresolved import.");goto done;
     }
     if(probe){
         print_line(c,compat?"NullCompat | x86-64 static PIE":info.dynamic?"ELF64 x86-64 PIE  |  libnull.so":"ELF64 x86-64 static");

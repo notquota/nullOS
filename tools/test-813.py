@@ -49,7 +49,16 @@ def suite(d):
     run('gcc','-std=c11','-Os','-Wall','-Wextra','-Werror','-I.','-no-pie','-Wl,-z,noexecstack',
         'userspace/compat/model.c','kernel/process/elf.c','kernel/process/native.c',
         'kernel/process/user_task.c',d/'libnull.so.blob.o','-o',d/'model')
-    run(d/'model',probe,git,view,d/'nread')
+    run('gcc','-m64','-c','userspace/compat/relative.S','-o',d/'relative.o')
+    for binding in ('lazy','now'):
+        print('Checking static PIE with -z '+binding,flush=True)
+        run('ld','-m','elf_x86_64','-pie','--no-dynamic-linker','--hash-style=sysv',
+            '-z','noexecstack','-z','separate-code','-z','max-page-size=4096',
+            '-z',binding,'--build-id=none','-e','_start','-o',d/'relative',d/'relative.o')
+        run(d/'model',probe,git,view,d/'nread',d/'relative')
+    # Also exercise the build host's default static PIE configuration.
+    run('gcc','-nostdlib','-static-pie','-Wl,--build-id=none','userspace/compat/relative.S','-o',d/'relative')
+    run(d/'model',probe,git,view,d/'nread',d/'relative')
 
 if __name__=='__main__':
     if not __debug__:sys.exit("Use normal Python, not -O")

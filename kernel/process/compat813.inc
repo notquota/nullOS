@@ -138,6 +138,24 @@ static int64_t fork9(struct user_frame *f)
     }
     return -11;
 }
+/* Keep the same capabilities and per-call budget as scalar I/O. */
+static int64_t vector_io(struct desc9 *d,uint64_t vec,uint64_t count,bool write)
+{
+    if(count>1024) return -22;
+    int64_t total=0;
+    for(unsigned i=0;i<count && total<512;i++){
+        uint64_t pair[2];
+        if(!ops.read(active->space,vec,pair,sizeof pair)) return total?total:-14;
+        vec+=sizeof pair;
+        if(!pair[1]) continue;
+        uint64_t left=512-total;
+        int64_t n=rw9(d,pair[0],pair[1]<left?pair[1]:left,write);
+        if(n<0) return total?total:n;
+        total+=n;
+        if((uint64_t)n<pair[1]) break;
+    }
+    return total;
+}
 static int64_t lx_call(struct user_frame *f)
 {
     uint64_t nr=f->rax,a=f->rdi,b=f->rsi,c=f->rdx;
@@ -165,6 +183,16 @@ static int64_t lx_call(struct user_frame *f)
         const uint16_t dims[4]={25,80,0,0};
         return copyout813(active->space,c,dims,8)?0:-14;
     }
+    case 17:case 18:{
+        if(!d) return -9;
+        if(d->kind!=FILE9) return -29;
+        if(f->r10>INT64_MAX) return -22;
+        /* A positional operation must leave all dup/fork offsets intact. */
+        struct desc9 local=*d;
+        local.pos=f->r10;
+        return rw9(&local,b,c,nr==18);
+    }
+    case 19:case 20:return d?vector_io(d,b,c,nr==20):-9;
     case 22:case 293:{
         if(nr==293 && (b&~UINT64_C(0x80800))) return -22;
         if(refs9(PR9) || refs9(PW9)) return -24;
@@ -195,6 +223,18 @@ static int64_t lx_call(struct user_frame *f)
         int64_t id=ch->info.id;
         ops.destroy(ch->space);*ch=(struct task){0};active->child=0;return id;
     }
+    case 63:{
+        static const char uts[6][65]={"NullOS","localhost","14.4","NullCompat","x86_64",""};
+        return copyout813(active->space,a,uts,sizeof uts)?0:-14;
+    }
+    case 72: /* fcntl */
+        if(!d) return -9;
+        if(b==3) return d->kind==CON9 || d->kind==PW9?1:d->flags&~UINT64_C(0x80240);
+        if(b!=0 || c>=FD9) return -22;
+        for(unsigned i=c;i<FD9;i++) if(!active->fd[i]){
+            active->fd[i]=d;d->refs++;return i;
+        }
+        return -24;
     case 110:return active->parent;
     case 257:return (int32_t)a==-100?lx_open(b,c):-9;
     case 262:

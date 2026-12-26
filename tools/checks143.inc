@@ -52,6 +52,8 @@ int main(void){
     launchTest143("test.tar.gz","probe","");
     launchTest143("test.tar.xz","probe","");
     launchTest143("test.pkg.tar","probe","");
+    launchTest143("test.pkg.tar","view","--entry view");
+    launchTest143("lxutils.deb","nview","--entry nview");
     launchTest143("gitmini.pkg.tar.gz","hash-object","");
     launchTest143("npy.npkg","python2","--entry python2 --file /apps/npy/demo.py");
     Info85 v;
