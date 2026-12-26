@@ -14,6 +14,7 @@ enum identity_result {
     ID_OK, ID_INVALID, ID_EXISTS, ID_FULL, ID_GROUP_MISSING,
     ID_DAMAGED, ID_IO, ID_BUSY, ID_HOME, ID_ENTROPY, ID_LOCKED, ID_UNKNOWN
 };
+enum identity_result identity_register(const char *,const char *);
 enum identity_result identity_load(void);
 unsigned identity_count(bool group);
 const struct identity_record *identity_at(bool group,unsigned i);

@@ -10,6 +10,8 @@
 
 void crypto_wipe(void *data, unsigned size);
 
+void account_key_timing(void);
+bool account_salt(uint8_t salt[16]);
 bool crypto_random_salt(
     uint8_t salt[CRYPTO_SALT_SIZE]
 );

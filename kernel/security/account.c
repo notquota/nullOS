@@ -190,7 +190,7 @@ enum account_result account_create_root(
     enum account_result result =
         ACCOUNT_STORAGE_ERROR;
 
-    if (!crypto_random_salt(record + 8)) {
+    if (!account_salt(record + 8)) {
         result = ACCOUNT_NO_ENTROPY;
     } else if (
         crypto_derive(
@@ -296,7 +296,7 @@ enum account_result account_update_root(
     enum account_result result =
         ACCOUNT_STORAGE_ERROR;
 
-    if (!crypto_random_salt(record + 8)) {
+    if (!account_salt(record + 8)) {
         result = ACCOUNT_NO_ENTROPY;
 
     } else if (

@@ -31,8 +31,8 @@ def loader(w,disk_id):
 def header(cat):
     need(328<=len(cat)<=1288,'invalid catalog length')
     return (struct.pack('<8sII',b'NULAB011',len(cat),0)+cat).ljust(1536,b'\0')
-def build(out):
-    iso=out/'NullOS-11.0.iso'
+def build(out,payload=None):
+    iso=payload or out/'NullOS-11.0.iso'
     raw=out/'boot/nullos.img'
     need(iso.stat().st_size<=24*1024**2-1536,'ISO exceeds slot; do not distribute')
     image=iso.read_bytes()

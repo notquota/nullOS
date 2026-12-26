@@ -302,3 +302,29 @@ void sha713(const uint8_t *p,unsigned size,uint8_t out[32])
     if(n==128) sha_block(state,tail+64);
     for(unsigned i=0;i<32;i++) out[i]=(uint8_t)(state[i/4]>>(24-8*(i%4)));
 }
+
+/* Public password salts only. Never substitute this for TLS randomness.
+ * Mix the timing of interactive input, never the actual key values. */
+static uint8_t timing_state[32] __attribute__((section(".data")))={0};
+static unsigned samples __attribute__((section(".data")))=0;
+void account_key_timing(void)
+{
+    uint32_t lo,hi;
+    __asm__ volatile("rdtsc":"=a"(lo),"=d"(hi));
+    uint8_t input[40];
+    for(unsigned i=0;i<32;i++) input[i]=timing_state[i];
+    for(unsigned i=0;i<4;i++){
+        input[32+i]=lo>>(8*i);
+        input[36+i]=hi>>(8*i);
+    }
+    sha713(input,sizeof input,timing_state);
+    if(samples<3) samples++;
+}
+bool account_salt(uint8_t salt[16])
+{
+    if(crypto_random_salt(salt)) return true;
+    if(samples<3) return false;
+    account_key_timing();
+    for(unsigned i=0;i<16;i++) salt[i]=timing_state[i];
+    return true;
+}

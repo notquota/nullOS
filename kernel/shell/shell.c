@@ -73,6 +73,7 @@ static bool read_line(
 
     for (;;) {
         char c = read_key();
+        if(hidden && !expired) account_key_timing();
         if (expired) {
             crypto_wipe(buffer,capacity);
             return false;
@@ -167,12 +168,12 @@ static void status_ok(
 /* Create a normal user profile using the identity database. */
 static bool register_profile(
     struct vga_console *console,
-    char *result
+    char *result, char *pending
 )
 {
     char name[ACCOUNT_NAME_MAX + 1] = {0};
-    char password[128] = {0};
-    char confirmation[128] = {0};
+    char password[ACCOUNT_PASSWORD_MAX+1] = {0};
+    char confirmation[ACCOUNT_PASSWORD_MAX+1] = {0};
 
     bool success = false;
 
@@ -182,7 +183,7 @@ static bool register_profile(
 
     if (!read_line(console, name, sizeof(name), false) ||
         !account_valid_name(name)) {
-        print_line(console, "Invalid username.");
+        print_line(console, "Start with a lowercase letter. Use a-z, 0-9, _ or - (max 32).");
         goto done;
     }
 
@@ -195,7 +196,7 @@ static bool register_profile(
 
     if (!read_line(console, password, sizeof(password), true) ||
         !password[0]) {
-        print_line(console, "A password is required.");
+        print_line(console, "Use 1 to 64 printable characters.");
         goto done;
     }
 
@@ -224,32 +225,17 @@ static bool register_profile(
         goto done;
     }
 
-    enum identity_result status =
-        identity_add(false, name, "users");
-
-    if (status != ID_OK) {
-        print_line(console, "Could not create profile.");
+    print_line(console,"Saving profile. Please wait...");
+    enum identity_result status=identity_register(name,password);
+    if(status!=ID_OK){
+        print_line(console,status==ID_HOME?"Home exists or cannot be created. Try another name.":
+            status==ID_FULL?"Profile limit reached.":
+            status==ID_INVALID?"Reserved name or invalid password.":
+            status==ID_ENTROPY?"Insufficient input timing. Retry password entry.":
+            "Cannot save profile. Check NullFS space and permissions.");
         goto done;
     }
-
-    status = identity_password(name, password);
-
-    if (status != ID_OK) {
-        print_line(console,
-            "Profile created but password setup failed.");
-        print_line(console,
-            "The new profile remains locked.");
-        goto done;
-    }
-
-    status = identity_edit(false, name, "-U", "");
-
-    if (status != ID_OK) {
-        print_line(console,
-            "Profile created but could not be unlocked.");
-        goto done;
-    }
-
+    copy_string(pending,password);
     copy_string(result, name);
     print_line(console, "Profile registered successfully.");
     success = true;
@@ -262,12 +248,13 @@ done:
     return success;
 }
 
-static bool choose_profile(struct vga_console *console, char *name)
+static bool choose_profile(struct vga_console *console, char *name, char *pending)
 {
+    pending[0]=0;
     char choice[ACCOUNT_NAME_MAX + 1] = {0};
     if (identity_load() != ID_OK) {
-        print_line(console, "Profile database unavailable.");
-        return false;
+        print_line(console, "Profile database unavailable. Administrator login only.");
+        return account_root_name(name);
     }
     unsigned count = identity_count(false);
     if (!count) {
@@ -282,14 +269,16 @@ static bool choose_profile(struct vga_console *console, char *name)
         char digits[12]; unsigned v=i+1,k=0;
         do { digits[k++]=(char)('0'+v%10); v/=10; } while(v && k<10);
         while(k) vga_putc(console,digits[--k]);
-        vga_write(console,". "); print_line(console,u->name);
+        vga_write(console,". "); vga_write(console,u->name);
+        print_line(console,u->locked?" [locked]":"");
     }
+    print_line(console,"R. Register a new profile");
     vga_write(console,"Profile number or username: ");
     if (!read_line(console,choice,sizeof choice,false) || !*choice)
         return false;
-    if ((choice[0] == 'r' || choice[0] == 'R') &&
+    if ((choice[0] == 'R' || (choice[0] == 'r' && !identity_find(false,choice))) &&
         choice[1] == 0) {
-        return register_profile(console, name);
+        return register_profile(console, name, pending);
     }
 
 
@@ -357,7 +346,7 @@ static void unlocked_session(
 
             print_line(
                 console,
-                "A nonblank password is required."
+                "Choose a password (1-64 characters). Typing is hidden."
             );
 
             vga_write(console, "Root Password: ");
@@ -390,8 +379,10 @@ static void unlocked_session(
             enum account_result result =
                 ACCOUNT_BAD_PASSWORD;
 
-            if (match)
+            if (match) {
+                print_line(console,"Saving administrator account. Please wait...");
                 result = account_create_root(name, password);
+            }
 
             crypto_wipe(password, sizeof(password));
             crypto_wipe(confirm, sizeof(confirm));
@@ -425,14 +416,18 @@ static void unlocked_session(
             }
 
         } else {
-            if (!choose_profile(console, name)) {
+            if (!choose_profile(console, name, password)) {
                 print_line(console,
                     "Choose a valid profile to continue.");
                 continue;
             }
 
-            vga_write(console,"Password: ");
-            bool valid=read_line(console,password,sizeof password,true);
+            bool valid=true;
+            if(!*password){
+                vga_write(console,"Password: ");
+                valid=read_line(console,password,sizeof password,true);
+            }
+            print_line(console,"Checking credentials. Please wait...");
             struct shell_session candidate={0};
             bool ok=valid && login_check(&candidate,name,password);
             crypto_wipe(password,sizeof password);
@@ -532,7 +527,7 @@ static bool update_account(
     } else {
         print_line(
             console,
-            "A nonblank password is required."
+            "Choose a password (1-64 characters). Typing is hidden."
         );
 
         vga_write(console, "New Password: ");

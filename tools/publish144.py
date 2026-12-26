@@ -22,11 +22,14 @@ def snapshot(root,serial):
         return npkg.pack2('gitrefs',serial,{'HEAD':git('rev-parse','HEAD'),
             'files':git('ls-files'),'log':git('log','-1','--format=%h %s')},{})
 
-def publish(serial,iso,packages):
+def publish(serial,iso,packages,envelope=False):
     need(0<serial<2**32 and repo.KEY.is_file(),'missing serial or signing key')
     need(32774<=iso.stat().st_size<=24*1024*1024-4096,'bad ISO size')
     raw=iso.read_bytes()
-    need(raw[32769:32774]==b'CD001','expected ISO9660')
+    if envelope:
+        need(raw[:8]==b'NULKIMG1' and not len(raw)%512,'invalid kernel envelope')
+    else:
+        need(raw[32769:32774]==b'CD001','expected ISO9660')
     out=iso.parent/'https'
     out.mkdir()
     rows={};deps={};versions={}

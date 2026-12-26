@@ -261,6 +261,26 @@ enum identity_result identity_add(bool g,const char *name,const char *primary)
     enum identity_result result=load();
     return result==ID_OK?finish(add(g,name,primary)):result;
 }
+/* Derive before allocating a UID or home. Publish the user, credential
+ * and unlocked state together, using the ordinary unprivileged users group. */
+enum identity_result identity_register(const char *name,const char *password)
+{
+    if(!valid_name(name) || !password || !*password) return ID_INVALID;
+    struct credential candidate={0};
+    enum identity_result rc=load();
+    if(rc!=ID_OK) return rc;
+    if(find(false,name)) rc=ID_EXISTS;
+    else if(!account_salt(candidate.salt)) rc=ID_ENTROPY;
+    else if(!crypto_derive(password,candidate.salt,candidate.hash)) rc=ID_INVALID;
+    else rc=add(false,name,"users");
+    if(rc==ID_OK){
+        secrets[nu-1]=candidate;
+        users[nu-1].has_password=true;
+        users[nu-1].locked=false;
+    }
+    crypto_wipe(&candidate,sizeof candidate);
+    return finish(rc);
+}
 static enum identity_result edit(bool g,const char *name,const char *op,const char *value)
 {
     struct identity_record *r=find(g,name);
@@ -328,7 +348,7 @@ enum identity_result identity_password(const char *name,const char *password)
     struct identity_record *r=find(false,name);
     if(!r || !r->id) return finish(ID_INVALID);
     struct credential *s=&secrets[r-users];
-    if(!crypto_random_salt(s->salt)) return finish(ID_ENTROPY);
+    if(!account_salt(s->salt)) return finish(ID_ENTROPY);
     if(!crypto_derive(password,s->salt,s->hash)) return finish(ID_INVALID);
     r->has_password=true;
     return finish(ID_OK);
