@@ -11,6 +11,7 @@
 /* Driver initialization */
 
 bool ata_init(void);
+int ata_boot_seed23(char hex[65]);
 
 /* Device information */
 

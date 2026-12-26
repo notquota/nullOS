@@ -840,3 +840,44 @@ static bool burst12(uint32_t lba,uint8_t *buf,unsigned count,bool write)
 }
 #define REAL_ATA12 1
 #include "slots11.inc"
+
+/* Sector 34 is reserved only on explicitly personalized A/B disks.
+ * Consume the old seed only after committing and verifying its successor.
+ * No interface accepts a caller-selected sector or replacement bytes. */
+int ata_boot_seed23(char hex[65])
+{
+    enum { SECTOR=34 };
+    static const char digits[]="0123456789abcdef";
+    uint8_t disk[512]={0},verify[512]={0},digest[32]={0},session[32]={0};
+    int result=0;
+    if(!ata_read_sector(33,verify) ||
+       !crypto_equal(verify,(const uint8_t *)"NULVDI11",8) ||
+       !ata_read_sector(SECTOR,disk) ||
+       !crypto_equal(disk,(const uint8_t *)"NULRNG23",8)) goto done;
+    result=-1;
+    if(!crypto_equal(disk+8,verify+8,8)) goto done;
+    for(unsigned i=80;i<512;i++) if(disk[i]) goto done;
+    sha713(disk,48,digest);
+    if(!crypto_equal(digest,disk+48,32)) goto done;
+    /* Distinct domains for the in-memory generator and the next boot. */
+    disk[48]=1;
+    sha713(disk,49,session);
+    disk[48]=2;
+    sha713(disk,49,digest);
+    for(unsigned i=0;i<32;i++) disk[16+i]=digest[i];
+    sha713(disk,48,disk+48);
+    if(!write_internal11(SECTOR,disk,true) ||
+       !ata_read_sector(SECTOR,verify) || !crypto_equal(disk,verify,512)) goto done;
+    for(unsigned i=0;i<32;i++){
+        hex[2*i]=digits[session[i]>>4];
+        hex[2*i+1]=digits[session[i]&15];
+    }
+    hex[64]=0;
+    result=1;
+done:
+    crypto_wipe(disk,sizeof disk);
+    crypto_wipe(verify,sizeof verify);
+    crypto_wipe(session,sizeof session);
+    crypto_wipe(digest,sizeof digest);
+    return result;
+}

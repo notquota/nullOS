@@ -1572,6 +1572,19 @@ bool commands_execute(
     }
 #endif
     if(ip_cmd(console,line,argument)) return true;
+#ifndef NULLOS_77_TEST
+    if(equal(line,"ast") && equal(argument,"net seed")){
+        if(session->uid || !input){print_line(console,"Administrator required.");return true;}
+        char secret[65]={0};
+        print_line(console,"Generate a fresh 64-digit hex value on your host for each boot.");
+        print_line(console,"Never reuse it after a VM restore. Keep it private.");
+        vga_write(console,"Host randomness (hidden): ");
+        bool ok=input(console,secret,sizeof secret,true) && https_seed22(secret);
+        crypto_wipe(secret,sizeof secret);
+        print_line(console,ok?"TLS generator seeded. Try ast net check.":"Invalid seed. Enter 64 random hex digits.");
+        return true;
+    }
+#endif
     if (equal(line,"ast")) {
         ast_run(console,session,cfg,argument,cwd);
 #ifndef NULLOS_77_TEST

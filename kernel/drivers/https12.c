@@ -112,6 +112,34 @@ static const char *body(uint8_t *p,unsigned n,bool exact){
     return 0;
 }
 static char *add(char *p,const char *s){while(*s)*p++=*s++;return p;}
+/* Optional host OS entropy for VMs without a hardware RNG. Kept separate
+ * from the connection object, which is wiped between HTTPS requests. */
+static br_hmac_drbg_context host_rng DATA12={0};
+static bool host_ready DATA12=false;
+int https_seed22(const char *hex)
+{
+    uint8_t raw[32]={0};
+    int ok=0;
+    if(!hex || strlen(hex)!=64) return 0;
+    unsigned varied=0;
+    for(unsigned i=0;i<64;i++){
+        unsigned ch=(unsigned char)hex[i];
+        if(ch>='A' && ch<='F') ch+='a'-'A';
+        if(ch>='0' && ch<='9') ch-='0';
+        else if(ch>='a' && ch<='f') ch=ch-'a'+10;
+        else goto done;
+        raw[i/2]=(raw[i/2]<<4)|ch;
+    }
+    for(unsigned i=1;i<32;i++) varied|=raw[i]^raw[0];
+    if(!varied) goto done;
+    if(host_ready) br_hmac_drbg_update(&host_rng,raw,sizeof raw);
+    else br_hmac_drbg_init(&host_rng,&br_sha256_vtable,raw,sizeof raw);
+    host_ready=true;
+    ok=1;
+done:
+    crypto_wipe(raw,sizeof raw);
+    return ok;
+}
 static const char *begin12(const char *leaf,unsigned cap){
     https12_close();error12=0;
     uint32_t days,sec;
@@ -121,7 +149,9 @@ static const char *begin12(const char *leaf,unsigned cap){
         if(!((*p>='a' && *p<='z')||(*p>='A'&&*p<='Z')||(*p>='0'&&*p<='9')||*p=='.'||*p=='-'||*p=='_'))return "Bad release path.";
     if(!rtc_tls12(&days,&sec))return "Invalid RTC date. Set VM clock to UTC.";
     if(!crypto_random_salt(seed) || !crypto_random_salt(seed+16)){
-        crypto_wipe(seed,sizeof seed);return "No RDRAND entropy. HTTPS disabled.";
+        crypto_wipe(seed,sizeof seed);
+        if(!host_ready) return "No RDRAND. Run ast net seed as root before HTTPS.";
+        br_hmac_drbg_generate(&host_rng,seed,sizeof seed);
     }
     static const uint16_t suites[]={
         BR_TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,

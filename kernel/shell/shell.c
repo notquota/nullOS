@@ -1,4 +1,6 @@
 #include "shell.h"
+#include "../drivers/ata.h"
+#include "../drivers/https12.h"
 #include "commands.h"
 #include "../security/identity.h"
 #include "memory.h"
@@ -634,6 +636,13 @@ _Noreturn void shell_run(struct vga_console *console)
 
     if (heap_self_test()) {
         status_ok(console, "Kernel heap initialized.");
+        char boot_seed[65]={0};
+        int seeded=ata_boot_seed23(boot_seed);
+        if(seeded==1 && https_seed22(boot_seed))
+            status_ok(console,"HTTPS seeded automatically for this boot.");
+        else if(seeded)
+            print_line(console,"Disk seed unavailable. Check disk writes or re-personalize.");
+        crypto_wipe(boot_seed,sizeof boot_seed);
         net_start();
 
         net_poll();

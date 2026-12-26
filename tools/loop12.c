@@ -25,13 +25,21 @@ bool rtc_tls12(uint32_t *days,uint32_t *secs){
     time_t t=time(0);*days=t/86400+719528+dayoff;*secs=t%86400;return true;
 }
 uint64_t timer_ticks(void){return (uint64_t)time(0)*100;}
-bool crypto_random_salt(uint8_t p[16]){return getentropy(p,16)==0;}
+static bool no_rng;
+bool crypto_random_salt(uint8_t p[16]){return !no_rng && getentropy(p,16)==0;}
 #ifndef DIRECT12
 void crypto_wipe(void *p,unsigned n){volatile uint8_t *b=p;while(n--)*b++=0;}
 int main(int argc,char **argv){
     assert(argc==3);
     port=atoi(argv[1]);dayoff=atoi(argv[2]);if(dayoff==-1)dayoff=0;
     uint8_t data[131075];unsigned n;
+    no_rng=true;
+    assert(!https_seed22("bad"));
+    char hex[65];uint8_t host[32];
+    assert(getentropy(host,sizeof host)==0);
+    for(int i=0;i<32;i++) sprintf(hex+2*i,"%02x",host[i]);
+    assert(https12_get("index.bin",data,32,&n) && !n);
+    assert(https_seed22(hex));
     const char *e=https12_get("index.bin",data,32,&n);
     if(atoi(argv[2])){
         assert(e && tls_error12()!=0);printf("PASS: certificate rejected (%u)\n",tls_error12());return 0;
